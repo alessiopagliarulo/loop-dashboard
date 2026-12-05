@@ -1,17 +1,13 @@
-# Triage Labels
+# Triage statuses
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+Every ticket in `.scratch/` (see `issue-tracker.md`) carries one `Status:` line near the top, set to
+one of these strings, e.g. `Status: ready-for-agent`.
 
-| Label in mattpocock/skills | Label in our tracker | Meaning                                  |
-| -------------------------- | -------------------- | ---------------------------------------- |
-| `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue  |
-| `needs-info`               | `needs-info`         | Waiting on reporter for more information |
-| `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
-| `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
-| `wontfix`                  | `wontfix`            | Will not be actioned                     |
-
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
-
-Tickets here are local markdown files (see `issue-tracker.md`), so a role is applied by setting the ticket's `Status:` line to the label string, e.g. `Status: ready-for-agent`.
-
-Edit the right-hand column to match whatever vocabulary you actually use.
+| Status            | Meaning                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `needs-triage`    | Not evaluated yet                                                    |
+| `needs-info`      | Waiting on the owner for more information                            |
+| `ready-for-agent` | Fully specified; an agent can build it without asking anything       |
+| `ready-for-human` | Needs the owner's hands: a browser login, a console step, a decision |
+| `wontfix`         | Will not be done; say why under `## Comments`                        |
+| `done`            | Built and seen working (see "Done means seen working" in `AGENTS.md`) |

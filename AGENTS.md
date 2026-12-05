@@ -23,16 +23,24 @@ Every summary and handoff names what you opened and what you saw. Anything you c
 goes under **Not yet seen** as an open item, so the next session picks it up rather than
 inheriting it as finished.
 
-## Agent skills
+## Tickets and decisions
 
 ### Issue tracker
 
 Local markdown under `.scratch/`, gitignored: this repo is public, so tickets stay on this machine. See `docs/agents/issue-tracker.md`.
 
-### Triage labels
+### Triage statuses
 
-The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), set as a `Status:` line in each ticket. See `docs/agents/triage-labels.md`.
+One `Status:` line per ticket: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` or `done`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
 Single-context: `CONTEXT.md` at the root; decisions in `docs/design-decisions.md`. See `docs/agents/domain.md`.
+
+## Check
+
+Run this from the project folder before saying any change is done. It must pass.
+
+```
+npx tsc --noEmit && npm run lint && npm test
+```
