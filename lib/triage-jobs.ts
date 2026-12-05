@@ -12,33 +12,24 @@
  * A single HTTP request cannot do both halves. The owner has to look at the
  * proposals — that takes minutes — so the halt and the resume are necessarily
  * two different requests, and in between the paused graph has to survive
- * somewhere. It cannot be reconstructed on the second request: the graph is
- * compiled with a `MemorySaver`, and a fresh `MemorySaver` in a new request
- * scope has no checkpoint for that thread, so `Command({ resume })` would have
- * nothing to resume and the graph would simply start from `START` again — a
- * second full backlog fetch and a second paid model call, with the human's
- * decisions silently dropped.
+ * somewhere.
  *
- * So the live session is held here, in a module-scoped `Map`, for the life of
- * the process. `startTriage()` returns a closure over the compiled graph and its
- * checkpointer; keeping that object alive keeps the paused graph alive with it.
- * `resumeTriageJob` reaches back into exactly that closure. Nothing about the
- * interrupt is reimplemented — this module is a shelf, not a state machine.
+ * The checkpoint itself is on disk: `buildTriageGraph` defaults to the SQLite
+ * saver in lib/agent/checkpointer.ts, so a graph rebuilt in a new process
+ * against the same file can resume the same `thread_id` (pinned by
+ * tests/lib/agent/checkpointer.test.ts). This module still holds the live
+ * session in a module-scoped `Map` for the life of the process, because the job
+ * metadata below (project, status, proposals) is not persisted yet.
+ * `startTriage()` returns a closure over the compiled graph and its
+ * checkpointer; `resumeTriageJob` reaches back into exactly that closure.
+ * Nothing about the interrupt is reimplemented - this module is a shelf, not a
+ * state machine.
  *
- * ## Why there is no disk safety net (unlike lib/map-ai-jobs.ts)
- *
- * The sibling job stores mirror each job to a JSON file so a result survives a
- * dev-server reload. That would be actively misleading here. A halted triage job
- * IS the in-heap `TriageSession`; write its metadata to disk and a restarted
- * process would happily show the proposals and then fail on resume, because the
- * checkpointer they belong to is gone. Better to lose the job with the process
- * and say so than to offer a Resume button that cannot work. `status` therefore
- * only ever reflects what this process can still act on.
- *
- * Making a triage survive a restart is a one-line change in `graph.ts` —
- * `buildTriageGraph(deps, { checkpointer })` takes any `BaseCheckpointSaver`, so
- * a SqliteSaver or a DynamoDB saver would do it. That is deliberately not done
- * yet: see docs/ARCHITECTURE.md §3 on there being no database.
+ * shortcut: the job list is in memory, so after a restart the paused checkpoint
+ * is still on disk but no job points at it and the UI says the run is gone.
+ * Upgrade by persisting `TriageJob` (or rebuilding it from the checkpoint
+ * state, which already holds repo, limit and proposals) when restarts during a
+ * review start to matter.
  *
  * ## One process only
  *
@@ -104,7 +95,7 @@ const jobs = new Map<string, TriageJob>();
 
 /**
  * The paused graphs themselves. Deliberately separate from `jobs` and never
- * exported: a `TriageSession` closes over a compiled graph and a MemorySaver, so
+ * exported: a `TriageSession` closes over a compiled graph and its checkpointer, so
  * it is neither serializable nor safe to hand to a route.
  */
 const sessions = new Map<string, TriageSession>();

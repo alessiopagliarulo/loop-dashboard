@@ -46,6 +46,11 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# The triage agent's SQLite checkpoints (lib/agent/checkpointer.ts) default to
+# /app/data, which the non-root user must be able to write. Task disk is
+# ephemeral on Fargate: pauses survive a process restart, not a redeploy.
+RUN mkdir -p /app/data && chown nextjs:nodejs /app/data
+
 USER nextjs
 
 EXPOSE 3000
