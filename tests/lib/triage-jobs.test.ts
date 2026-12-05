@@ -253,9 +253,11 @@ describe("lookup", () => {
     const spy = spyDeps([1]);
     const older = await parkRun(spy, "triage-old");
     older.createdAt -= 10_000;
+    adoptTriageSession(older, undefined); // jobs are stored records now, so re-save the edit
     const newer = await parkRun(spyDeps([2]), "triage-new");
     const other = await parkRun(spyDeps([3]), "triage-other");
     other.projectKey = "something-else";
+    adoptTriageSession(other, undefined);
 
     expect(latestTriageJobForProject("widgets")?.id).toBe(newer.id);
     expect(latestTriageJobForProject("something-else")?.id).toBe(other.id);

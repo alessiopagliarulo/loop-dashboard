@@ -7,6 +7,8 @@
  *   const result = await session.resume(decisions);            // dry-run apply
  */
 
+import { randomUUID } from "node:crypto";
+
 import { Command, INTERRUPT, isInterrupted } from "@langchain/langgraph";
 
 import { buildTriageGraph } from "./graph";
@@ -73,7 +75,8 @@ export type TriageSession = {
 export async function startTriage(opts: TriageOptions = {}): Promise<TriageSession> {
   const deps = opts.deps ?? realDeps();
   const graph = buildTriageGraph(deps);
-  const threadId = opts.threadId ?? `triage-${Date.now()}`;
+  // Random, not a timestamp: checkpoints persist on disk and old threads must never be reused.
+  const threadId = opts.threadId ?? `triage-${randomUUID()}`;
   const config = { configurable: { thread_id: threadId } };
 
   const first = await graph.invoke(
@@ -96,23 +99,49 @@ export async function startTriage(opts: TriageOptions = {}): Promise<TriageSessi
     threadId,
     review,
     proposals: review.proposals,
-    async resume(decisions: Decision[], resumeOpts: ResumeOptions = {}) {
-      // Two calls rather than one call with a conditional Command: `Command`'s
-      // node-name generic is inferred from the params object, so a ternary
-      // produces a union of two Command types that `invoke` will not accept.
-      // `update` is omitted entirely when the caller said nothing, so a plain
-      // resume() behaves exactly as it did before this option existed.
-      const done =
-        resumeOpts.apply === undefined
-          ? await graph.invoke(new Command({ resume: decisions }), config)
-          : await graph.invoke(
-              new Command({ resume: decisions, update: { apply: resumeOpts.apply } }),
-              config,
-            );
-      return {
-        actions: (done.actions ?? []) as PlannedAction[],
-        decisions: (done.decisions ?? []) as Decision[],
-      };
-    },
+    resume: (decisions, resumeOpts) => resumeGraph(graph, config, decisions, resumeOpts),
+  };
+}
+
+/**
+ * Re-attach to a thread that halted in an earlier process, by rebuilding the
+ * graph against the persistent checkpointer. Returns null unless that thread is
+ * parked at the interrupt, so a missing checkpoint can never start a fresh run.
+ */
+export async function reattachTriage(
+  threadId: string,
+  deps: TriageDeps = realDeps(),
+): Promise<Pick<TriageSession, "threadId" | "resume"> | null> {
+  const graph = buildTriageGraph(deps);
+  const config = { configurable: { thread_id: threadId } };
+  const state = await graph.getState(config);
+  if (!state.next.includes("apply_decisions")) return null;
+  return {
+    threadId,
+    resume: (decisions, resumeOpts) => resumeGraph(graph, config, decisions, resumeOpts),
+  };
+}
+
+async function resumeGraph(
+  graph: ReturnType<typeof buildTriageGraph>,
+  config: { configurable: { thread_id: string } },
+  decisions: Decision[],
+  resumeOpts: ResumeOptions = {},
+): Promise<{ actions: PlannedAction[]; decisions: Decision[] }> {
+  // Two calls rather than one call with a conditional Command: `Command`'s
+  // node-name generic is inferred from the params object, so a ternary
+  // produces a union of two Command types that `invoke` will not accept.
+  // `update` is omitted entirely when the caller said nothing, so a plain
+  // resume() behaves exactly as it did before this option existed.
+  const done =
+    resumeOpts.apply === undefined
+      ? await graph.invoke(new Command({ resume: decisions }), config)
+      : await graph.invoke(
+          new Command({ resume: decisions, update: { apply: resumeOpts.apply } }),
+          config,
+        );
+  return {
+    actions: (done.actions ?? []) as PlannedAction[],
+    decisions: (done.decisions ?? []) as Decision[],
   };
 }
