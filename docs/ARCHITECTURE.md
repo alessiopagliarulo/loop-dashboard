@@ -557,7 +557,7 @@ are invisible to a naive `fetch(` grep.
 ### 2.3 Project scoping
 
 `config/projects.json` is read **from GitHub**, not from disk (`DASHBOARD_REPO =
-{owner:"ApagPlayz", repo:"loop-dashboard"}`), cached ~60 s. Selection lives in
+{owner:"alessiopagliarulo", repo:"loop-dashboard"}`), cached ~60 s. Selection lives in
 `components/project-context.tsx`; `setProject(key)` writes the **`loop_project`** cookie
 (`path=/; max-age=31536000; samesite=lax`) and calls `router.refresh()` so server-rendered
 scoped pages re-read it.
@@ -1150,7 +1150,8 @@ why `infra/refresh-cloudfront-origin.sh` must re-point it after every deploy.
 
   ── CI PATH ──
   git push main ──► GitHub Actions (ubuntu-24.04-arm)
-                    OIDC, sub pinned to repo:ApagPlayz/loop-dashboard:ref:refs/heads/main
+                    OIDC, sub pinned to
+                    repo:alessiopagliarulo@44716308/loop-dashboard@1301697678:ref:refs/heads/main
                      └─► ECR push → register task def → update-service
                          → refresh CloudFront origin → poll /api/health for 200
 ```
