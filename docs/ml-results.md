@@ -55,6 +55,41 @@ A third blocker: the `declined` and `redraft` labels had never been used — zer
 
 The model was never built. Finding this by measurement, before spending a week on it, is the outcome.
 
+### The leakage experiment, measured (2026-12-05)
+
+The "~0.95 AUC" above was an estimate; no model existed. `scripts/ml/leakage-eval.mjs` now builds the classifier and measures it, writing `metrics/leakage-eval.json` (generated, seed 1, 2,000 bootstrap reps; every number below is read from that file). Data: `data/judge/pull-requests.jsonl`, 95 PRs across two repos. The 17 open PRs are dropped because their outcome does not exist yet, leaving 78 (64 merged, 14 not). Model: L2 logistic regression, fixed hyperparameters, nothing tuned.
+
+**What leaks, and why.** Two fields are recorded only at or after the PR's outcome:
+
+- `merged_by` - set by GitHub only on merge, so it is a copy of the label.
+- time from open to close (from `closed_at`) - set by the outcome itself; a merged PR's `closed_at` equals its `merged_at`.
+
+On the time-split test set, each of these on its own separates merged from not-merged perfectly (direction-free separation 1.0). The author (human vs `claude[bot]`) is *not* leakage: it is known the moment the PR opens. It is a shortcut, and it is tested as its own arm below.
+
+**Three arms**, same model and rows: *leaky* (every field), *clean* (only fields known at open: author, repo, branch prefix, linked issues, builds-a-proposal, title length), *no_author* (clean minus author and the `claude/` branch prefix that stands in for it).
+
+**Primary: time-ordered split** (train on the earliest 70% by `created_at`, test on the rest). Train: 54 PRs, 42 merged / 12 not. Test: 24 PRs, 22 merged / **2 not**. Two negatives is too few to separate anything: every resample that drops both is undefined (1,731 of 2,000 resamples valid).
+
+| Arm | ROC AUC | 95% CI |
+|---|---|---|
+| leaky | 1.000 | [1.000, 1.000] |
+| clean | 0.955 | [0.857, 1.000] |
+| no_author | 0.909 | [0.773, 1.000] |
+
+Leaky minus clean: +0.045, paired 95% CI [0.000, 0.143]. The CI touches zero, so on this split it is **no significant difference**.
+
+**Secondary: stratified 5-fold CV** over all 78 PRs, out-of-fold scores pooled. Not time-ordered (it trains on later PRs to score earlier ones), so treat it as the larger-sample check, not the headline design.
+
+| Arm | ROC AUC | 95% CI |
+|---|---|---|
+| leaky | 1.000 | [1.000, 1.000] |
+| clean | 0.842 | [0.749, 0.924] |
+| no_author | 0.810 | [0.707, 0.898] |
+
+Leaky minus clean: +0.158, paired 95% CI [0.076, 0.251] - **a significant difference**. Clean minus no_author: +0.031, paired 95% CI [-0.005, 0.085] - no significant difference.
+
+**What this supports.** The leaky features fake a *perfect* 1.00 AUC, not 0.95; the honest leak-free figure is 0.84 [0.75, 0.92] under CV. The earlier write-up blamed the author field; measured, removing the author changes nothing significant, and the leak is `merged_by` and time-to-close. On the time-ordered split the gap is not significant because the test set holds only two unmerged PRs. The CIs cover test-set sampling only (the fitted model is held fixed).
+
 ### Deployed inference
 
 The duplicate detector runs as a Lambda behind an IAM-authed Function URL: it embeds the query text through Bedrock, scores it against the S3-hosted index cached in module scope after cold start, and returns ranked matches with a duplicate flag at the swept threshold of 0.842. On a live call, novel text matched two real issues at 0.858 and 0.856 while an unrelated control scored 0.31. The dashboard calls it: `lib/dedup/infer-client.ts` wraps the SigV4-signed request and `app/api/ideas/custom/dedup/route.ts` invokes it when a new idea is drafted in the composer, so a near-duplicate is surfaced before the idea is filed rather than after a human has already read it twice. The client budgets 12 s for the round trip — enough for a cold start, short enough to fail before the composer looks hung.

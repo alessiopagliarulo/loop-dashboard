@@ -1,0 +1,250 @@
+{
+  "generated_by": "scripts/ml/leakage-eval.mjs",
+  "data": "data/judge/pull-requests.jsonl",
+  "target": "merged (merged_at non-null)",
+  "seed": 1,
+  "bootstrap_reps": 2000,
+  "model": {
+    "kind": "L2 logistic regression, full-batch gradient descent from zero weights, train-standardized features",
+    "l2": 0.1,
+    "learning_rate": 0.1,
+    "iterations": 3000,
+    "tuned": false
+  },
+  "rows": {
+    "total": 95,
+    "excluded_open": 17,
+    "used": 78,
+    "used_balance": {
+      "n": 78,
+      "merged": 64,
+      "not_merged": 14,
+      "merged_share": 0.821
+    },
+    "exclusion_reason": "Open PRs have no outcome yet; labelling them not-merged would invent labels."
+  },
+  "features": {
+    "leaky_arm": [
+      "author_is_bot",
+      "repo_supply_chain_optimizer",
+      "builds_proposal",
+      "linked_issue_count",
+      "branch_claude",
+      "branch_fm",
+      "branch_fix",
+      "branch_feat",
+      "log_title_length",
+      "merged_by_present",
+      "log_hours_open_to_close"
+    ],
+    "clean_arm": [
+      "author_is_bot",
+      "repo_supply_chain_optimizer",
+      "builds_proposal",
+      "linked_issue_count",
+      "branch_claude",
+      "branch_fm",
+      "branch_fix",
+      "branch_feat",
+      "log_title_length"
+    ],
+    "no_author_arm": [
+      "repo_supply_chain_optimizer",
+      "builds_proposal",
+      "linked_issue_count",
+      "branch_fm",
+      "branch_fix",
+      "branch_feat",
+      "log_title_length"
+    ],
+    "author_proxies": [
+      "author_is_bot",
+      "branch_claude"
+    ],
+    "leaky": [
+      {
+        "name": "merged_by_present",
+        "reason": "merged_by is set by GitHub only when the PR is merged, so it is a copy of the label; it does not exist when the PR is opened."
+      },
+      {
+        "name": "log_hours_open_to_close",
+        "reason": "closed_at is set by the outcome itself (for a merged PR closed_at == merged_at). How long a PR stayed open is only known once it closed, and merges and abandonments close on different clocks."
+      }
+    ],
+    "not_leaky_notes": {
+      "author_is_bot": "Kept in the clean arm. The author is fixed when the PR is opened, so it is available at prediction time; it is a strong shortcut (loop PRs by claude[bot] are merged far less often than the owner's own), not leakage.",
+      "linked_issue_count": "Kept. Parsed from the title, body and branch name, which exist at open time. Caveat: the snapshot was taken after close, so an edited body could in principle reflect the outcome."
+    },
+    "dropped_constant": {
+      "state": "Constant ('closed') once open PRs are excluded; also post-outcome.",
+      "draft": "false on every PR.",
+      "gate": "null on every PR (no judge gate ran before these PRs opened)."
+    }
+  },
+  "primary_time_split": {
+    "design": "Sorted by created_at; train = earliest 70%, test = the rest.",
+    "train": {
+      "n": 54,
+      "merged": 42,
+      "not_merged": 12,
+      "merged_share": 0.778,
+      "created_from": "2026-07-10T16:24:58Z",
+      "created_to": "2026-07-23T02:00:13Z"
+    },
+    "test": {
+      "n": 24,
+      "merged": 22,
+      "not_merged": 2,
+      "merged_share": 0.917,
+      "created_from": "2026-07-23T02:29:34Z",
+      "created_to": "2026-09-21T17:01:13Z"
+    },
+    "leaky": {
+      "auc": 1,
+      "ci95": [
+        1,
+        1
+      ],
+      "valid_resamples": 1731,
+      "reps": 2000
+    },
+    "clean": {
+      "auc": 0.955,
+      "ci95": [
+        0.857,
+        1
+      ],
+      "valid_resamples": 1731,
+      "reps": 2000
+    },
+    "no_author": {
+      "auc": 0.909,
+      "ci95": [
+        0.773,
+        1
+      ],
+      "valid_resamples": 1731,
+      "reps": 2000
+    },
+    "diff_leaky_minus_clean": {
+      "diff": 0.045,
+      "paired_ci95": [
+        0,
+        0.143
+      ],
+      "valid_resamples": 1731,
+      "excludes_zero": false,
+      "verdict": "no significant difference"
+    },
+    "diff_clean_minus_no_author": {
+      "diff": 0.045,
+      "paired_ci95": [
+        0,
+        0.143
+      ],
+      "valid_resamples": 1731,
+      "excludes_zero": false,
+      "verdict": "no significant difference"
+    },
+    "single_leaky_feature_test_auc": {
+      "merged_by_present": {
+        "raw_auc": 1,
+        "separation": 1
+      },
+      "log_hours_open_to_close": {
+        "raw_auc": 0,
+        "separation": 1
+      }
+    },
+    "weights": {
+      "leaky": {
+        "author_is_bot": -0.217,
+        "repo_supply_chain_optimizer": 0.053,
+        "builds_proposal": -0.065,
+        "linked_issue_count": -0.148,
+        "branch_claude": -0.173,
+        "branch_fm": 0,
+        "branch_fix": 0.115,
+        "branch_feat": 0.1,
+        "log_title_length": -0.065,
+        "merged_by_present": 1.251,
+        "log_hours_open_to_close": -0.305
+      },
+      "clean": {
+        "author_is_bot": -0.442,
+        "repo_supply_chain_optimizer": 0.118,
+        "builds_proposal": -0.029,
+        "linked_issue_count": -0.242,
+        "branch_claude": -0.322,
+        "branch_fm": 0,
+        "branch_fix": 0.218,
+        "branch_feat": 0.183,
+        "log_title_length": -0.139
+      },
+      "no_author": {
+        "repo_supply_chain_optimizer": 0.135,
+        "builds_proposal": -0.172,
+        "linked_issue_count": -0.387,
+        "branch_fm": 0,
+        "branch_fix": 0.369,
+        "branch_feat": 0.318,
+        "log_title_length": -0.148
+      }
+    }
+  },
+  "secondary_stratified_cv": {
+    "design": "Stratified 5-fold CV over all used rows, out-of-fold scores pooled. NOT time-ordered: trains on later PRs to score earlier ones, so it ignores drift. Secondary only.",
+    "n": 78,
+    "merged": 64,
+    "not_merged": 14,
+    "merged_share": 0.821,
+    "leaky": {
+      "auc": 1,
+      "ci95": [
+        1,
+        1
+      ],
+      "valid_resamples": 2000,
+      "reps": 2000
+    },
+    "clean": {
+      "auc": 0.842,
+      "ci95": [
+        0.749,
+        0.924
+      ],
+      "valid_resamples": 2000,
+      "reps": 2000
+    },
+    "no_author": {
+      "auc": 0.81,
+      "ci95": [
+        0.707,
+        0.898
+      ],
+      "valid_resamples": 2000,
+      "reps": 2000
+    },
+    "diff_leaky_minus_clean": {
+      "diff": 0.158,
+      "paired_ci95": [
+        0.076,
+        0.251
+      ],
+      "valid_resamples": 2000,
+      "excludes_zero": true,
+      "verdict": "significant difference"
+    },
+    "diff_clean_minus_no_author": {
+      "diff": 0.031,
+      "paired_ci95": [
+        -0.005,
+        0.085
+      ],
+      "valid_resamples": 2000,
+      "excludes_zero": false,
+      "verdict": "no significant difference"
+    }
+  },
+  "ci_scope": "Percentile bootstrap over the scored rows with the fitted model held fixed: covers test-set sampling, not training variance."
+}
