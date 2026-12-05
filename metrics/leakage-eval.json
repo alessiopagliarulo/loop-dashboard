@@ -73,7 +73,8 @@
     ],
     "not_leaky_notes": {
       "author_is_bot": "Kept in the clean arm. The author is fixed when the PR is opened, so it is available at prediction time; it is a strong shortcut (loop PRs by claude[bot] are merged far less often than the owner's own), not leakage.",
-      "linked_issue_count": "Kept. Parsed from the title, body and branch name, which exist at open time. Caveat: the snapshot was taken after close, so an edited body could in principle reflect the outcome."
+      "linked_issue_count": "Kept. Parsed from the title, body and branch name, which exist at open time. Caveat: the snapshot was taken after close, so an edited body could in principle reflect the outcome.",
+      "log_title_length": "Kept. The title exists at open time, but it is read from the same after-close snapshot, so a title edited after the outcome would carry it."
     },
     "dropped_constant": {
       "state": "Constant ('closed') once open PRs are excluded; also post-outcome.",
@@ -82,12 +83,35 @@
     }
   },
   "primary_time_split": {
-    "design": "Sorted by created_at; train = earliest 70%, test = the rest.",
+    "design": "Sorted by created_at; test = the latest 30%; train = the earliest 70% minus any PR not closed before the first test PR opened (its label would come from the test period).",
+    "train_dropped_closed_after_test_start": {
+      "n": 15,
+      "merged": 4,
+      "not_merged": 11,
+      "merged_share": 0.267,
+      "prs": [
+        "alessiopagliarulo/content-generation-platform#42",
+        "alessiopagliarulo/content-generation-platform#47",
+        "alessiopagliarulo/content-generation-platform#48",
+        "alessiopagliarulo/content-generation-platform#53",
+        "alessiopagliarulo/content-generation-platform#54",
+        "alessiopagliarulo/content-generation-platform#60",
+        "alessiopagliarulo/content-generation-platform#64",
+        "alessiopagliarulo/content-generation-platform#65",
+        "alessiopagliarulo/content-generation-platform#66",
+        "alessiopagliarulo/content-generation-platform#67",
+        "alessiopagliarulo/content-generation-platform#68",
+        "alessiopagliarulo/content-generation-platform#80",
+        "alessiopagliarulo/content-generation-platform#97",
+        "alessiopagliarulo/content-generation-platform#98",
+        "alessiopagliarulo/content-generation-platform#99"
+      ]
+    },
     "train": {
-      "n": 54,
-      "merged": 42,
-      "not_merged": 12,
-      "merged_share": 0.778,
+      "n": 39,
+      "merged": 38,
+      "not_merged": 1,
+      "merged_share": 0.974,
       "created_from": "2026-07-10T16:24:58Z",
       "created_to": "2026-07-23T02:00:13Z"
     },
@@ -109,15 +133,6 @@
       "reps": 2000
     },
     "clean": {
-      "auc": 0.955,
-      "ci95": [
-        0.857,
-        1
-      ],
-      "valid_resamples": 1731,
-      "reps": 2000
-    },
-    "no_author": {
       "auc": 0.909,
       "ci95": [
         0.773,
@@ -126,11 +141,20 @@
       "valid_resamples": 1731,
       "reps": 2000
     },
+    "no_author": {
+      "auc": 0.864,
+      "ci95": [
+        0.714,
+        1
+      ],
+      "valid_resamples": 1731,
+      "reps": 2000
+    },
     "diff_leaky_minus_clean": {
-      "diff": 0.045,
+      "diff": 0.091,
       "paired_ci95": [
         0,
-        0.143
+        0.222
       ],
       "valid_resamples": 1731,
       "excludes_zero": false,
@@ -158,37 +182,37 @@
     },
     "weights": {
       "leaky": {
-        "author_is_bot": -0.217,
-        "repo_supply_chain_optimizer": 0.053,
-        "builds_proposal": -0.065,
-        "linked_issue_count": -0.148,
-        "branch_claude": -0.173,
+        "author_is_bot": -0.099,
+        "repo_supply_chain_optimizer": 0.021,
+        "builds_proposal": -0.099,
+        "linked_issue_count": -0.093,
+        "branch_claude": -0.077,
         "branch_fm": 0,
-        "branch_fix": 0.115,
-        "branch_feat": 0.1,
-        "log_title_length": -0.065,
-        "merged_by_present": 1.251,
-        "log_hours_open_to_close": -0.305
+        "branch_fix": 0.05,
+        "branch_feat": 0.039,
+        "log_title_length": 0.002,
+        "merged_by_present": 0.681,
+        "log_hours_open_to_close": 0.064
       },
       "clean": {
-        "author_is_bot": -0.442,
-        "repo_supply_chain_optimizer": 0.118,
-        "builds_proposal": -0.029,
-        "linked_issue_count": -0.242,
-        "branch_claude": -0.322,
+        "author_is_bot": -0.162,
+        "repo_supply_chain_optimizer": 0.036,
+        "builds_proposal": -0.162,
+        "linked_issue_count": -0.152,
+        "branch_claude": -0.124,
         "branch_fm": 0,
-        "branch_fix": 0.218,
-        "branch_feat": 0.183,
-        "log_title_length": -0.139
+        "branch_fix": 0.079,
+        "branch_feat": 0.063,
+        "log_title_length": 0.004
       },
       "no_author": {
-        "repo_supply_chain_optimizer": 0.135,
-        "builds_proposal": -0.172,
-        "linked_issue_count": -0.387,
+        "repo_supply_chain_optimizer": 0.037,
+        "builds_proposal": -0.202,
+        "linked_issue_count": -0.188,
         "branch_fm": 0,
-        "branch_fix": 0.369,
-        "branch_feat": 0.318,
-        "log_title_length": -0.148
+        "branch_fix": 0.101,
+        "branch_feat": 0.083,
+        "log_title_length": 0.007
       }
     }
   },
