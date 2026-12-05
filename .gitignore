@@ -77,3 +77,6 @@ next-env.d.ts
 /docs/drafts/
 /docs/resume-bullets.md
 /docs/resume-bullets.html
+
+# LangGraph triage checkpoints (lib/agent/checkpointer.ts): local runtime state.
+/data/triage-checkpoints.db*

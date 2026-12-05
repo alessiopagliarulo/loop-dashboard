@@ -22,12 +22,13 @@
 import {
   Annotation,
   END,
-  MemorySaver,
   START,
   StateGraph,
   interrupt,
 } from "@langchain/langgraph";
 import type { BaseCheckpointSaver } from "@langchain/langgraph";
+
+import { defaultCheckpointer } from "./checkpointer";
 
 import type {
   Assessment,
@@ -224,8 +225,8 @@ function makeApplyDecisions(deps: TriageDeps) {
 
 export type BuildOptions = {
   /**
-   * Swapping the in-memory saver for a persistent one (SqliteSaver,
-   * PostgresSaver, DynamoDB) is a one-line change: pass it here.
+   * Defaults to the process-wide SQLite saver (./checkpointer.ts). Pass one to
+   * use another file, or a MemorySaver/PostgresSaver.
    */
   checkpointer?: BaseCheckpointSaver;
 };
@@ -235,11 +236,11 @@ export type BuildOptions = {
  *
  * A checkpointer is REQUIRED for the interrupt to work — without one there is
  * nowhere to persist the paused state, and `Command({ resume })` has nothing to
- * resume. In-memory is fine for the CLI and for tests; swapping to a persistent
- * saver is a one-line change (pass `checkpointer`).
+ * resume. The default is SQLite on disk, so a paused run survives a process
+ * restart (see ./checkpointer.ts for where it does not).
  */
 export function buildTriageGraph(deps: TriageDeps, opts: BuildOptions = {}) {
-  const checkpointer = opts.checkpointer ?? new MemorySaver();
+  const checkpointer = opts.checkpointer ?? defaultCheckpointer();
 
   return new StateGraph(TriageState)
     .addNode("load_backlog", makeLoadBacklog(deps))

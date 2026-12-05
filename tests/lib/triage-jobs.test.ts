@@ -33,6 +33,9 @@ import {
 
 const REPO: RepoConfig = { owner: "acme", repo: "widgets" };
 
+// Keep the default checkpointer off data/triage-checkpoints.db; these tests reuse thread ids.
+process.env.LOOP_CHECKPOINT_DB = ":memory:";
+
 function item(number: number): BacklogItem {
   return {
     number,
