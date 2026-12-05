@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 // scripts/ml/leakage-eval.mjs is imported by explicit relative path, like tests/lib/dedup/shared.test.ts.
-import { auc, aucDiffCi, aucWithCi } from "../../../scripts/ml/leakage-eval.mjs";
+import { auc, aucDiffCi, aucWithCi, timeSplit } from "../../../scripts/ml/leakage-eval.mjs";
 
 describe("auc", () => {
   it("counts the share of positive-negative pairs ranked correctly", () => {
@@ -69,5 +69,28 @@ describe("aucDiffCi", () => {
     expect(r.diff).toBe(1);
     expect(r.ci95).toEqual([1, 1]);
     expect(r.excludes_zero).toBe(true);
+  });
+});
+
+describe("timeSplit", () => {
+  const pr = (n: number, created: string, closed: string) => ({ number: n, created_at: created, closed_at: closed });
+  const rows = [
+    pr(1, "2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z"),
+    pr(2, "2026-07-02T00:00:00Z", "2026-07-20T00:00:00Z"), // still open when the test period starts
+    pr(3, "2026-07-03T00:00:00Z", "2026-07-04T00:00:00Z"),
+    pr(4, "2026-07-10T00:00:00Z", "2026-07-11T00:00:00Z"),
+    pr(5, "2026-07-11T00:00:00Z", "2026-07-12T00:00:00Z"),
+  ];
+
+  it("drops a train PR that closed after the first test PR opened, and reports it", () => {
+    const { train, test, dropped } = timeSplit(rows, 0.6);
+    expect(test.map((r: { number: number }) => r.number)).toEqual([4, 5]);
+    expect(train.map((r: { number: number }) => r.number)).toEqual([1, 3]);
+    expect(dropped.map((r: { number: number }) => r.number)).toEqual([2]);
+  });
+
+  it("drops a train PR that closed exactly when the first test PR opened", () => {
+    const tie = [pr(1, "2026-07-01T00:00:00Z", "2026-07-10T00:00:00Z"), pr(2, "2026-07-10T00:00:00Z", "2026-07-11T00:00:00Z")];
+    expect(timeSplit(tie, 0.5).dropped.map((r: { number: number }) => r.number)).toEqual([1]);
   });
 });

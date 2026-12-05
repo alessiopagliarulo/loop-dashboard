@@ -16,7 +16,8 @@
  * standardized on the train rows. Hyperparameters are fixed below and never tuned.
  *
  * Primary split: time-ordered (train on the earliest 70% by created_at, test on the
- * rest). Secondary, clearly labeled: stratified 5-fold CV with pooled out-of-fold
+ * rest), and a training PR must also have closed before the first test PR opened, else
+ * its label is from the test period's future; those are dropped and counted. Secondary, clearly labeled: stratified 5-fold CV with pooled out-of-fold
  * scores (not time-ordered, so it ignores drift). Each AUC gets a seeded percentile
  * bootstrap CI over the scored rows, and (a)-(b) and (b)-(c) a paired bootstrap CI:
  * same resample for both arms. The CIs cover test-set sampling only; the fitted model is held fixed.
@@ -146,6 +147,8 @@ const NOT_LEAKY_NOTES = {
     "Kept in the clean arm. The author is fixed when the PR is opened, so it is available at prediction time; it is a strong shortcut (loop PRs by claude[bot] are merged far less often than the owner's own), not leakage.",
   linked_issue_count:
     "Kept. Parsed from the title, body and branch name, which exist at open time. Caveat: the snapshot was taken after close, so an edited body could in principle reflect the outcome.",
+  log_title_length:
+    "Kept. The title exists at open time, but it is read from the same after-close snapshot, so a title edited after the outcome would carry it.",
 };
 
 /** Author identity and the branch prefix only the loop's bot uses (49 of its 49 PRs, plus 4 of the owner's). */
@@ -206,6 +209,20 @@ function compare(scores, labels, opts) {
   };
 }
 
+/**
+ * Time-ordered holdout on rows sorted by created_at: test = the latest (1 - fraction),
+ * train = the earlier rows that also closed before the first test PR opened. A train row
+ * still open at that moment has a label nobody knew yet, so it is dropped, not kept.
+ */
+export function timeSplit(sorted, fraction) {
+  const cut = Math.floor(sorted.length * fraction);
+  const test = sorted.slice(cut);
+  const cutoff = Date.parse(test[0].created_at);
+  const earlier = sorted.slice(0, cut);
+  const train = earlier.filter((pr) => Date.parse(pr.closed_at) < cutoff);
+  return { train, test, dropped: earlier.filter((pr) => !train.includes(pr)) };
+}
+
 /** Stratified k-fold assignment: each class shuffled with the seed and dealt round-robin. */
 function stratifiedFolds(prs, k, seed) {
   const rng = seededRng(seed);
@@ -235,9 +252,7 @@ export function run({ reps = 2000, seed = 1 } = {}) {
   const opts = { reps, seed };
 
   // Primary: time-ordered holdout.
-  const cut = Math.floor(resolved.length * TRAIN_FRACTION);
-  const train = resolved.slice(0, cut);
-  const test = resolved.slice(cut);
+  const { train, test, dropped } = timeSplit(resolved, TRAIN_FRACTION);
   const testLabels = test.map(label);
   const fits = Object.fromEntries(armNames.map((n) => [n, fitAndScore(train, test, arms[n])]));
   // Direction-free: a feature whose AUC is 0 separates the classes as perfectly as one at 1.
@@ -288,7 +303,8 @@ export function run({ reps = 2000, seed = 1 } = {}) {
       dropped_constant: DROPPED_CONSTANT,
     },
     primary_time_split: {
-      design: `Sorted by created_at; train = earliest ${Math.round(TRAIN_FRACTION * 100)}%, test = the rest.`,
+      design: `Sorted by created_at; test = the latest ${Math.round((1 - TRAIN_FRACTION) * 100)}%; train = the earliest ${Math.round(TRAIN_FRACTION * 100)}% minus any PR not closed before the first test PR opened (its label would come from the test period).`,
+      train_dropped_closed_after_test_start: { ...balance(dropped.map(label)), prs: dropped.map((pr) => `${pr.repo}#${pr.number}`) },
       train: { ...balance(train.map(label)), created_from: train[0].created_at, created_to: train.at(-1).created_at },
       test: { ...balance(testLabels), created_from: test[0].created_at, created_to: test.at(-1).created_at },
       ...compare(Object.fromEntries(armNames.map((n) => [n, fits[n].scores])), testLabels, opts),
@@ -314,7 +330,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   writeFileSync(OUT_PATH, `${JSON.stringify(result, null, 2)}\n`);
   const p = result.primary_time_split;
   console.log(`wrote ${path.relative(ROOT, OUT_PATH)}`);
-  console.log(`train ${JSON.stringify(p.train)}\ntest  ${JSON.stringify(p.test)}`);
+  console.log(`train ${JSON.stringify(p.train)}\ndropped ${JSON.stringify(p.train_dropped_closed_after_test_start)}\ntest  ${JSON.stringify(p.test)}`);
   for (const [name, r] of [["time split", p], ["stratified cv", result.secondary_stratified_cv]]) {
     const arms = ["leaky", "clean", "no_author"].map((a) => `${a} ${r[a].auc} ${JSON.stringify(r[a].ci95)}`).join("  ");
     console.log(`${name}: ${arms}`);
