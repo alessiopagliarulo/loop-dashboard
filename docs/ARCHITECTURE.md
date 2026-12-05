@@ -557,7 +557,7 @@ are invisible to a naive `fetch(` grep.
 ### 2.3 Project scoping
 
 `config/projects.json` is read **from GitHub**, not from disk (`DASHBOARD_REPO =
-{owner:"ApagPlayz", repo:"loop-dashboard"}`), cached ~60 s. Selection lives in
+{owner:"alessiopagliarulo", repo:"loop-dashboard"}`), cached ~60 s. Selection lives in
 `components/project-context.tsx`; `setProject(key)` writes the **`loop_project`** cookie
 (`path=/; max-age=31536000; samesite=lax`) and calls `router.refresh()` so server-rendered
 scoped pages re-read it.
@@ -1150,7 +1150,8 @@ why `infra/refresh-cloudfront-origin.sh` must re-point it after every deploy.
 
   ── CI PATH ──
   git push main ──► GitHub Actions (ubuntu-24.04-arm)
-                    OIDC, sub pinned to repo:ApagPlayz/loop-dashboard:ref:refs/heads/main
+                    OIDC, sub pinned to
+                    repo:alessiopagliarulo@44716308/loop-dashboard@1301697678:ref:refs/heads/main
                      └─► ECR push → register task def → update-service
                          → refresh CloudFront origin → poll /api/health for 200
 ```
@@ -1631,10 +1632,12 @@ Three layers:
 3. **Server components** branch to demo fixtures directly, so public pages have content rather
    than error states.
 
-**The demo data is invented, not the real corpus.** `ApagPlayz/loop-dashboard` is private
-(checked, not assumed), so the 132 issue/PR bodies in `data/` are not public — and publishing
-them from a link handed to recruiters would be *"the owner's disclosure decision made by a
-script."* A banner says plainly that the data is a snapshot and not real.
+**The demo data is a frozen snapshot of the real loop, not live data.** It was invented until
+2026-09-04, on the grounds that the source repos were private. They are public (checked with
+`gh repo view`, and so is `alessiopagliarulo/loop-dashboard`), so commit `8819e36` replaced the
+invented projects with issues, pull requests, audits and metrics captured verbatim from the
+owner's public repos on that date. Nothing is fetched at request time — the deployment carries
+no `GITHUB_TOKEN` — and the banner says it is a frozen snapshot of the owner's actual loop.
 
 Anonymous traffic is capped at **240 page requests** and **300 API requests per IP per minute**.
 All rate limiting is in-process, which is acceptable **only** because `desiredCount` is pinned

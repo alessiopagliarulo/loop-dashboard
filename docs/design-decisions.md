@@ -260,13 +260,13 @@ changing it has blast radius beyond the dashboard.
 
 ## 9. OIDC trust pinned to GitHub's immutable subject claim
 
-**Decided:** the deploy role `loopDashboardGitHubDeployRole` trusts exactly two subject
-strings, both ending `:ref:refs/heads/main`, and the one that actually matches is
-`repo:ApagPlayz@44716308/loop-dashboard@1301697678:ref:refs/heads/main`.
+**Decided:** the deploy role `loopDashboardGitHubDeployRole` trusts exactly one subject
+string, an exact `StringEquals` match ending `:ref:refs/heads/main`:
+`repo:alessiopagliarulo@44716308/loop-dashboard@1301697678:ref:refs/heads/main`.
 
 **Why the odd-looking subject:** GitHub has begun issuing *immutable* subject claims that
 embed the numeric owner id and repository id rather than their current names. The plain
-`repo:ApagPlayz/loop-dashboard:ref:refs/heads/main` that every tutorial shows was rejected
+`repo:<owner>/loop-dashboard:ref:refs/heads/main` that every tutorial shows was rejected
 with a bare `Not authorized to perform sts:AssumeRoleWithWebIdentity`, and CloudTrail
 redacts `requestParameters` on a failed assume-role, so the error names nothing. The
 authoritative answer came from
@@ -274,14 +274,21 @@ authoritative answer came from
 `sub_claim_prefix` GitHub will actually mint. Check that endpoint first when an OIDC trust
 policy denies for no visible reason.
 
-This is a security improvement, not just a quirk: numeric ids survive a rename, so trust
-cannot be inherited by whoever claims the old name after a repo is renamed or deleted.
+This is a security improvement: whoever registers an abandoned owner or repo name gets
+different numeric ids, so they cannot produce this subject. It does **not** make the policy
+survive a rename. The subject carries the names as well as the ids, so a rename changes it and
+the role stops being assumable. That fails closed (the deploy breaks, nothing is over-granted),
+and the trust policy must be updated by hand after any owner or repo rename — see the outage
+note under **When**.
 
-**Why both strings:** the name-based form is kept as a fallback so the pipeline does not
-break if GitHub serves the legacy subject during the transition. Both are exact
-`StringEquals` matches on `main`, so this is two allowed values, not a widened wildcard.
+**No name-only fallback:** an earlier version of this policy also allowed the plain
+`repo:<owner>/loop-dashboard:ref:refs/heads/main` form as a transition fallback. That was
+removed: after an owner renames their GitHub account, the old username becomes unclaimed and
+anyone can register it, so a name-only subject would then match *that* person's repo, not
+ours. The numeric-id subject can't be reproduced by a squatter, so it is the only string
+trusted.
 
-**Rejected:** `StringLike` with `repo:ApagPlayz/loop-dashboard:*`. It is the usual
+**Rejected:** `StringLike` with `repo:<owner>/loop-dashboard:*`. It is the usual
 shortcut, but it lets *any* ref in the repo mint deploy credentials — including a branch
 pushed by anyone who can open a PR — and those credentials can push images and update the
 running service. Scoping to a single branch costs nothing and removes that path.
@@ -296,7 +303,11 @@ resource-level support. No managed policies are attached. The role has no `ssm:G
 permission, because the app's secrets are injected into the container by the *task execution*
 role, not by CI — the pipeline never handles them.
 
-**When:** 2026-09-03.
+**When:** 2026-09-03. **Outage 2026-09-10 to 2026-09-13**: the GitHub account was renamed
+`ApagPlayz` → `alessiopagliarulo` (commit `4c9df28`), which changed the `sub` GitHub sends.
+The trust policy still listed the old name, so every `Deploy to ECS` run failed at
+"Configure AWS credentials via GitHub OIDC" and the live site kept serving the 2026-09-07
+build until the policy above was applied on 2026-09-13.
 
 ---
 

@@ -23,15 +23,15 @@ Every summary and handoff names what you opened and what you saw. Anything you c
 goes under **Not yet seen** as an open item, so the next session picks it up rather than
 inheriting it as finished.
 
-## Agent skills
+## Tickets and decisions
 
 ### Issue tracker
 
 Local markdown under `.scratch/`, gitignored: this repo is public, so tickets stay on this machine. See `docs/agents/issue-tracker.md`.
 
-### Triage labels
+### Triage statuses
 
-The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), set as a `Status:` line in each ticket. See `docs/agents/triage-labels.md`.
+One `Status:` line per ticket: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` or `done`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
@@ -52,9 +52,18 @@ goal, and the post-gate merge rate stays "not yet measured" until real gated PRs
 re-run it casually. Changing the judge prompt, schema or default model means bumping `JUDGE_PROMPT_VERSION`
 and re-measuring.
 
+## Check
+
+Run this from the project folder before saying any change is done. It must pass.
+
+```
+npx tsc --noEmit && npm run lint && npm test
+```
+
 ## Maintaining this file
 
 Keep this file for knowledge useful to almost every future agent session in this project.
 Do not repeat what the codebase already shows; point to the authoritative file or command instead.
 Prefer rewriting or pruning existing entries over appending new ones.
 When updating this file, preserve this bar for all agents and keep entries concise.
+
