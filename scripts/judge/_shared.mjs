@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DEFAULT_JUDGE_MODEL, JUDGE_PROMPT_VERSION } from "../../config/loop-template/files/loop-judge.mjs";
+import { agreement, bootstrapCi, cohenKappa, confusion, rocAuc } from "../../lib/judge/metrics.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(__dirname, "..", "..");
@@ -92,4 +93,32 @@ export function arg(argv, name, fallback = undefined) {
 
 export function rel(file) {
   return path.relative(ROOT, file);
+}
+
+const round3 = (x) => (x === null || !Number.isFinite(x) ? null : Math.round(x * 1000) / 1000);
+const roundCi = (ci) => (ci ? [round3(ci[0]), round3(ci[1])] : null);
+
+/** 95% percentile bootstrap CI of ROC AUC; resamples missing a class are skipped and counted. */
+export function rocAucCi(rows, reps, seed) {
+  const b = bootstrapCi(rows, rocAuc, reps, seed);
+  return { ci95: roundCi(b.ci95), valid_resamples: b.valid_resamples };
+}
+
+/** A rater that always gives `call`: its agreement with the owner, and kappa where defined. */
+export function constantBaseline(rows, call) {
+  const c = confusion(rows.map((r) => ({ ...r, verdict: call })));
+  // Kappa is null on a one-class slice, as summarize() reports it for the judge.
+  const oneClass = c.both_approve + c.judge_not_now_owner_approve === 0 || c.both_not_now + c.judge_approve_owner_not_now === 0;
+  return { call, agreement: round3(agreement(c)), agreement_count: `${c.both_approve + c.both_not_now}/${c.n}`, cohen_kappa: oneClass ? null : round3(cohenKappa(c)) };
+}
+
+/**
+ * Judge agreement minus a constant-call baseline's agreement, with a paired 95% bootstrap CI:
+ * both are scored on the same resample, so the CI is of the difference itself.
+ */
+export function pairedAgreementDiffCi(rows, call, reps, seed) {
+  const diff = (s) => (s.length ? s.filter((r) => r.verdict === r.label).length / s.length - s.filter((r) => r.label === call).length / s.length : null);
+  const b = bootstrapCi(rows, diff, reps, seed);
+  const ci95 = roundCi(b.ci95);
+  return { baseline_call: call, diff: round3(diff(rows)), ci95, excludes_zero: ci95 ? ci95[0] > 0 || ci95[1] < 0 : null };
 }
