@@ -68,9 +68,11 @@ handoff's summary. Findings below are measured.
 
 - **The `declined` and `redraft` labels have never been used — 0 issues each.** Every "no"
   in this system is silence, not a recorded judgment. This blocks any acceptance model.
-- **Author leak:** all 24 human-authored PRs merged (100%); all 26 rejections are bot PRs.
-  A merge-prediction model trained on all 70 learns "is this a human?" and reports a fake
-  ~0.95 AUC.
+- **Leak in PR-merge prediction (measured 2026-12-05):** a classifier using `merged_by` and
+  time-to-close, which exist only once a PR's outcome is known, scores a fake ROC AUC of 1.00.
+  The author (human vs bot) is not the leak: removing it changes nothing significant. Leak-free
+  figures and caveats: `docs/ml-results.md` ("The leakage experiment, measured"),
+  `metrics/leakage-eval.json`.
 - **Date confound:** last merge was 2026-07-28 and the queue has been stalled since, so
   "not merged" / "ignored" mostly means *filed after triage stopped*, not *bad idea*.
 - **"55/60 successful runs" is not a trustworthy metric.** Median Scout run is 15s, Builder
