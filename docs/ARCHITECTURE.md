@@ -1632,12 +1632,10 @@ Three layers:
 3. **Server components** branch to demo fixtures directly, so public pages have content rather
    than error states.
 
-**The demo data is a frozen snapshot of the real loop, not live data.** It was invented until
-2026-09-04, on the grounds that the source repos were private. They are public (checked with
-`gh repo view`, and so is `alessiopagliarulo/loop-dashboard`), so commit `8819e36` replaced the
-invented projects with issues, pull requests, audits and metrics captured verbatim from the
-owner's public repos on that date. Nothing is fetched at request time — the deployment carries
-no `GITHUB_TOKEN` — and the banner says it is a frozen snapshot of the owner's actual loop.
+**The demo data is invented, not the real corpus.** `ApagPlayz/loop-dashboard` is private
+(checked, not assumed), so the 132 issue/PR bodies in `data/` are not public — and publishing
+them from a link handed to recruiters would be *"the owner's disclosure decision made by a
+script."* A banner says plainly that the data is a snapshot and not real.
 
 Anonymous traffic is capped at **240 page requests** and **300 API requests per IP per minute**.
 All rate limiting is in-process, which is acceptable **only** because `desiredCount` is pinned
