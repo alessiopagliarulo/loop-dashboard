@@ -66,19 +66,21 @@ The "~0.95 AUC" above was an estimate; no model existed. `scripts/ml/leakage-eva
 
 On the time-split test set, each of these on its own separates merged from not-merged perfectly (direction-free separation 1.0). The author (human vs `claude[bot]`) is *not* leakage: it is known the moment the PR opens. It is a shortcut, and it is tested as its own arm below.
 
+**Snapshot caveat.** The title and the linked-issue count are open-time fields, but the data file was recorded on 2026-09-23, after every PR here closed. A title or body edited after the outcome would carry it into the clean arm; nothing in the data shows whether that happened.
+
 **Three arms**, same model and rows: *leaky* (every field), *clean* (only fields known at open: author, repo, branch prefix, linked issues, builds-a-proposal, title length), *no_author* (clean minus author and the `claude/` branch prefix that stands in for it).
 
-**Primary: time-ordered split** (train on the earliest 70% by `created_at`, test on the rest). Train: 54 PRs, 42 merged / 12 not. Test: 24 PRs, 22 merged / **2 not**. Two negatives is too few to separate anything: every resample that drops both is undefined (1,731 of 2,000 resamples valid).
+**Primary: time-ordered split.** This is the headline result, because the label tracks the calendar (see the temporal confound above) and only a time-ordered split respects that. Test = the latest 30% by `created_at`: 24 PRs, 22 merged / **2 not**. Train = the earlier 70%, minus any PR that had not closed before the first test PR opened, since its label was decided during the test period. That rule drops 15 of the 54 earlier PRs (4 merged, 11 not), leaving 39 for training: 38 merged / **1 not**. Most early unmerged PRs stayed open past the cut, which is the queue stall again. With one negative in training and two in test, this split can barely separate anything: every resample that drops both test negatives is undefined (1,731 of 2,000 resamples valid).
 
 | Arm | ROC AUC | 95% CI |
 |---|---|---|
 | leaky | 1.000 | [1.000, 1.000] |
-| clean | 0.955 | [0.857, 1.000] |
-| no_author | 0.909 | [0.773, 1.000] |
+| clean | 0.909 | [0.773, 1.000] |
+| no_author | 0.864 | [0.714, 1.000] |
 
-Leaky minus clean: +0.045, paired 95% CI [0.000, 0.143]. The CI touches zero, so on this split it is **no significant difference**.
+Leaky minus clean: +0.091, paired 95% CI [0.000, 0.222]. Clean minus no_author: +0.045, paired 95% CI [0.000, 0.143]. Both CIs touch zero, so on this split both are **no significant difference**.
 
-**Secondary: stratified 5-fold CV** over all 78 PRs, out-of-fold scores pooled. Not time-ordered (it trains on later PRs to score earlier ones), so treat it as the larger-sample check, not the headline design.
+**Secondary: stratified 5-fold CV** over all 78 PRs, out-of-fold scores pooled. Not time-ordered: it trains on later PRs to score earlier ones, and since the label tracks the calendar, that lets it borrow from the future. Read its numbers as an optimistic upper bound, not the leak-free figure.
 
 | Arm | ROC AUC | 95% CI |
 |---|---|---|
@@ -88,7 +90,7 @@ Leaky minus clean: +0.045, paired 95% CI [0.000, 0.143]. The CI touches zero, so
 
 Leaky minus clean: +0.158, paired 95% CI [0.076, 0.251] - **a significant difference**. Clean minus no_author: +0.031, paired 95% CI [-0.005, 0.085] - no significant difference.
 
-**What this supports.** The leaky features fake a *perfect* 1.00 AUC, not 0.95; the honest leak-free figure is 0.84 [0.75, 0.92] under CV. The earlier write-up blamed the author field; measured, removing the author changes nothing significant, and the leak is `merged_by` and time-to-close. On the time-ordered split the gap is not significant because the test set holds only two unmerged PRs. The CIs cover test-set sampling only (the fitted model is held fixed).
+**What this supports.** The leaky features fake a *perfect* 1.00 AUC, not 0.95. The primary, time-ordered estimate for the clean model is 0.909 [0.773, 1.000], from a split with one unmerged PR in training and two in test, so it is very weak evidence either way. The CV figure of 0.842 [0.749, 0.924] has more rows but ignores time order, so it is an optimistic upper bound, not an honest leak-free figure. The earlier write-up blamed the author field; measured, removing the author changes nothing significant on either design, and the leak is `merged_by` and time-to-close. The leaky-vs-clean gap is significant only under CV; on the time-ordered split it is not, because the test set holds only two unmerged PRs. The CIs cover test-set sampling only (the fitted model is held fixed).
 
 ### Deployed inference
 
