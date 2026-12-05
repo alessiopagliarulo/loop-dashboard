@@ -160,7 +160,7 @@ jobs:
           claude_args: &audit_claude_args |
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 60
-            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite,WebSearch,WebFetch"
+            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite"
           prompt: &audit_prompt |
             You are the ADVERSARIAL AUDITOR for PR #${{ steps.meta.outputs.pr_number }}
             in ${{ github.repository }}. Your job is to find reasons this PR should NOT be

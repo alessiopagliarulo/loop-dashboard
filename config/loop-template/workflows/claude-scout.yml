@@ -86,18 +86,16 @@ jobs:
       # Scout deliberately does NOT: it reads its OWN `scout.aiProvider` key instead,
       # and defaults to "subscription" even when the rest of the loop is on Bedrock.
       #
-      # Why: Anthropic's own docs state plainly, "The WebSearch tool is not available
-      # on Amazon Bedrock" (code.claude.com/docs/en/amazon-bedrock, section "Configure
-      # Claude Code" — verified 2026-08-31). The Scout's evidence floor two steps below
-      # REQUIRES a dated external source whenever the motivation comes from outside this
-      # repo, and WebSearch is the tool that finds one. Losing it silently would not
-      # make the Scout fail loudly — it would just make it quietly worse at half its job.
-      # WebFetch (also in this agent's --allowedTools) is a client-side tool and is NOT
-      # listed as Bedrock-unavailable, so it should still work — but that is unverified
-      # until watched on a real Bedrock run, per plan risk R1. Do not assume it.
+      # Why (historical): the Scout used WebSearch, which is not available on Amazon
+      # Bedrock (code.claude.com/docs/en/amazon-bedrock, verified 2026-08-31). WebSearch
+      # and WebFetch have since been removed from every agent that holds write access
+      # (prompt injection: a fetched page can carry instructions to an agent that can
+      # write issues; pinned by tests/lib/loop-guard.test.ts in the dashboard repo), so
+      # Bedrock no longer costs the Scout a tool. The split key stays so one setting
+      # keeps governing the whole agent.
       #
-      # Set `{ "scout": { "aiProvider": "bedrock" } }` in .github/loop-config.json only
-      # once you have accepted that tradeoff. See docs/bedrock-setup.md.
+      # Set `{ "scout": { "aiProvider": "bedrock" } }` in .github/loop-config.json to
+      # run the Scout on Bedrock. See docs/bedrock-setup.md.
       - name: Resolve AI provider
         id: ai
         run: |
@@ -112,9 +110,9 @@ jobs:
           region=$(jq -r '.bedrockRegion // "us-west-2"' .github/loop-config.json 2>/dev/null || echo us-west-2)
           case "$region" in ''|null) region=us-west-2 ;; esac
           if [ "$provider" = "bedrock" ]; then
-            echo "Scout AI provider: bedrock (region: $region) — WebSearch is unavailable; the Scout's evidence floor is degraded on purpose, see the comment above this step."
+            echo "Scout AI provider: bedrock (region: $region)"
           else
-            echo "Scout AI provider: subscription (default) — WebSearch stays available."
+            echo "Scout AI provider: subscription (default)"
           fi
           echo "provider=$provider" >> "$GITHUB_OUTPUT"
           echo "use_bedrock=$([ "$provider" = "bedrock" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -508,7 +506,7 @@ jobs:
           claude_args: &scout_claude_args |
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 50
-            --allowedTools "Bash,BashOutput,KillShell,Read,Glob,Grep,Task,TodoWrite,WebSearch,WebFetch"
+            --allowedTools "Bash,BashOutput,KillShell,Read,Glob,Grep,Task,TodoWrite"
           prompt: &scout_prompt |
             You are the SCOUT for ${{ github.repository }}. You never write or change code.
             You find work that is worth doing, and you make the case for it.
@@ -1268,8 +1266,7 @@ jobs:
 
       # ── AI provider — same split as the Scout job above ─────────────────────
       # This job reads `scout.aiProvider` too, because it IS the Scout's work.
-      # It needs no WebSearch, so Bedrock costs it nothing here — but keeping
-      # the two in step means one setting governs the whole agent.
+      # Keeping the two in step means one setting governs the whole agent.
       - name: Resolve AI provider
         if: steps.gate.outputs.go == 'true'
         id: ai

@@ -16,8 +16,14 @@ jobs:
   # WHO IS ALLOWED TO STEER THIS AGENT.
   # This repository is PUBLIC. Without this gate, the `@claude` trigger below is open to
   # every GitHub account on earth: anyone could comment "@claude ..." on any issue and get
-  # an agent with Bash, Write, WebFetch, `contents: write` and `actions: write` running
+  # an agent with Bash, Write, `contents: write` and `actions: write` running
   # against this repo. That is arbitrary code execution by a stranger, not a mention.
+  #
+  # Two checks, both must pass: the `if:` below admits only text written by an OWNER,
+  # MEMBER or COLLABORATOR (author_association; the canonical list is MAINTAINER_ASSOCIATIONS
+  # in the dashboard's lib/loop-guard.ts, pinned by tests/lib/loop-guard.test.ts), and
+  # the step then asks the API for the sender's actual permission. A comment only counts
+  # when the COMMENT mentions @claude; the issue body only counts when the issue is opened.
   #
   # LEARNINGS.md line 18 concluded that plain `Bash` was acceptable "in an ephemeral CI
   # container on a PRIVATE repo". That reasoning was correct when it was written. The repo
@@ -29,9 +35,13 @@ jobs:
   # do it in a separate `contents: read` job so the permission lookup never runs alongside
   # write access. If the permission cannot be read, the run does not proceed.
   authorize:
-    if: |
-      contains(github.event.comment.body, '@claude') ||
-      contains(github.event.issue.body, '@claude')
+    if: >-
+      (github.event_name != 'issues' &&
+      contains(github.event.comment.body, '@claude') &&
+      (github.event.comment.author_association == 'OWNER' || github.event.comment.author_association == 'MEMBER' || github.event.comment.author_association == 'COLLABORATOR')) ||
+      (github.event_name == 'issues' &&
+      contains(github.event.issue.body, '@claude') &&
+      (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'MEMBER' || github.event.issue.author_association == 'COLLABORATOR'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -169,7 +179,7 @@ jobs:
           claude_args: &mention_claude_args |
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 40
-            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite,WebSearch,WebFetch"
+            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite"
             --append-system-prompt "The person you are replying to is NON-TECHNICAL and is reading on a phone. Answer in plain English, short paragraphs, no jargon. If you changed code, push a claude/ branch and open a PR — never push to main. Read LEARNINGS.md before you start and obey it. If the owner asks you to change what an issue should cover, EDIT THE ISSUE BODY to match — do not just reply in a comment. The Builder plans from the body, so scope changes that live only in a comment can be missed."
 
       # BEDROCK MODE — opt-in via .github/loop-config.json → "aiProvider": "bedrock".

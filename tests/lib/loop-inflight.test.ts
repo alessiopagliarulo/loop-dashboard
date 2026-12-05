@@ -540,7 +540,8 @@ describe("the loop template wiring", () => {
         }
       }
     }
-  });
+    // Dozens of bash spawns: the 5s default times out on a loaded machine.
+  }, 60_000);
 
   it("the deterministic coverage steps can never fail the job", () => {
     for (const { file, doc } of templateWorkflows()) {

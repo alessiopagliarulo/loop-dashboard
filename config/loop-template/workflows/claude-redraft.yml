@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   # WHO IS ALLOWED TO STEER THIS AGENT.
-  # This agent has Bash + WebFetch + `issues: write` and is told to follow written
+  # This agent has Bash + `issues: write` and is told to follow written
   # feedback, so whoever can trigger it can steer it. Two doors only:
   #   • workflow_dispatch — already restricted by GitHub to people with write access;
   #   • the `redraft` label, and ONLY when someone with ADMIN or MAINTAIN permission on
@@ -223,7 +223,7 @@ jobs:
           claude_args: &redraft_claude_args |
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 40
-            --allowedTools "Bash,BashOutput,KillShell,Read,Glob,Grep,Task,TodoWrite,WebSearch,WebFetch"
+            --allowedTools "Bash,BashOutput,KillShell,Read,Glob,Grep,Task,TodoWrite"
           prompt: &redraft_prompt |
             You are the REDRAFTER for ${{ github.repository }}. You take a proposal the owner
             sent back and rewrite it into a stronger one that honors his feedback. You never

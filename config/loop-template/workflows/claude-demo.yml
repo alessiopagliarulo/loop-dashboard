@@ -395,7 +395,7 @@ jobs:
           claude_args: &demo_claude_args |
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 60
-            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite,WebSearch,WebFetch"
+            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite"
           prompt: &demo_prompt |
             You are the DEMO agent for PR #${{ steps.meta.outputs.pr_number }} in
             ${{ github.repository }}. Your one job: produce PROOF this PR's feature actually

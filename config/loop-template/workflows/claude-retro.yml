@@ -141,7 +141,7 @@ jobs:
           claude_args: &retro_claude_args |
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 50
-            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite,WebSearch,WebFetch"
+            --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite"
           prompt: &retro_prompt |
             You are the RETRO for ${{ github.repository }}'s autonomous improvement loop.
             You improve the loop itself. You do not touch product code.
