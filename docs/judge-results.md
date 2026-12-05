@@ -37,6 +37,9 @@ The 52 labels split three ways, and the split is the most important fact on this
 | `merged-build` | 9 | approve | Never labelled, but a build of it was merged |
 | `passed-over` | 23 | not now | He never approved, built or declined it |
 
+So 23 of the 52 (44.2%, `passed_over` in the JSON) are passed-over proposals: `label_kind` `passed-over`
+as `lib/judge/golden.ts` assigns it, meaning no approve label, no merged build and no decline label.
+
 **There is no explicit "no" in the record.** The `declined` label was never used on this repo, so
 all 23 negatives are silence: proposals he did not approve while he was approving others. Counting
 that as "not now" is an assumption, and it is the weakest part of this measurement. It is also
@@ -69,14 +72,41 @@ Label provenance for every row: **human (the owner's GitHub record).**
 Intervals are 2,000-replicate bootstrap, seed 20260923. Confusion on all 52: both approve 19, both
 "not now" 13, judge approve but owner passed over 10, judge "not now" but owner approved 10.
 
+### Against both constant baselines, with paired intervals
+
+A judge only beats a baseline if the 95% interval on the difference excludes zero. The difference
+is judge agreement minus baseline agreement, both scored on the same bootstrap resample of
+proposals (paired), same 2,000 replicates and seed. A constant baseline's kappa is 0 by
+construction, and undefined on a one-class slice.
+
+| Slice | Always "approve" | Judge minus it (95% CI) | Always "not now" | Judge minus it (95% CI) |
+|---|---|---|---|---|
+| All recorded calls | 29/52 = 55.8% | +5.8 pts (-11.5 to +23.1): **no significant difference** | 23/52 = 44.2% | +17.3 pts (-3.8 to +36.5): **no significant difference** |
+| Same period | 6/29 = 20.7% | +34.5 pts (+10.3 to +58.6) | 23/29 = 79.3% | -24.1 pts (-44.8 to 0.0): no significant difference, interval touches zero |
+
+On the one-class slices (explicit calls only, passed-over only) one constant baseline is right
+every time by construction, so those comparisons say nothing about the judge and are left to the
+JSON.
+
+### ROC AUC of the judge's approve probability
+
+| Slice | ROC AUC | 95% bootstrap CI |
+|---|---|---|
+| All recorded calls | **0.658** | 0.496 to 0.807 |
+| Same period | 0.554 | 0.154 to 0.926 (6 approvals only; 1,998 of 2,000 resamples had both classes) |
+
+Both intervals include 0.5, so neither ranking is significantly better than chance.
+
 What this supports:
 
-- **On this data the judge agrees with the owner on about 6 in 10 proposals.** That is only a little
-  above always saying "approve" (55.8%), and the interval on the kappa includes zero. The measured
-  signal is weak.
-- **Its confidence score separates approvals from passed-over proposals only slightly** (ROC AUC
-  0.66 overall, 0.55 in the same period). In the same-period slice, always answering "not now" would score 79.3%, well above
-  the judge's 55.2%.
+- **On this data the judge agrees with the owner on about 6 in 10 proposals (61.5%), which is not
+  significantly better than always saying "approve" (55.8%).** The paired difference is +5.8 points
+  with a 95% interval of -11.5 to +23.1, and the interval on the kappa (0.22) includes zero too. The
+  measured signal is weak.
+- **Its confidence score separates approvals from passed-over proposals only slightly, and not
+  significantly** (ROC AUC 0.658, 95% CI 0.496 to 0.807; 0.554 in the same period, CI 0.154 to
+  0.926). In the same-period slice, always answering "not now" would score 79.3% against the judge's
+  55.2%; that gap (-24.1 points) also stops short of significance, its interval ending at zero.
 - **It holds 10 of the 29 proposals the owner approved.** Being flag-only, that costs a glance each
   and nothing else, which is why the gate is not allowed to act on its own.
 - **It agrees best with builds that actually merged** (8 of 9), and about half the time with

@@ -3,7 +3,8 @@
   "bootstrap": {
     "reps": 2000,
     "seed": 20260923,
-    "interval": "95% percentile"
+    "interval": "95% percentile",
+    "paired_difference": "judge_minus_always_*_agreement: judge agreement minus a constant-call baseline's agreement, both scored on the same resample of proposals. The judge beats that baseline only if the 95% CI excludes zero (excludes_zero true and diff > 0)."
   },
   "what_is_measured": "How often the proposal judge's call (approve / not now) matches the owner's own call on the same Scout proposal, made before any code was written for it.",
   "golden_set": {
@@ -61,6 +62,12 @@
       "unambiguous_labels": 29,
       "ambiguous_labels": 23,
       "explicit_rejections_in_record": 0,
+      "passed_over": {
+        "definition": "label_kind 'passed-over' (lib/judge/golden.ts, scripts/judge/snapshot.mjs): the owner never approved, built (merged a build of) or declined the proposal. Silence, not an explicit rejection; scored as 'not now' in all_recorded_calls.",
+        "n": 23,
+        "of": 52,
+        "share": 0.442
+      },
       "unjudged": [],
       "slices": {
         "all_recorded_calls": {
@@ -98,7 +105,44 @@
           },
           "judge_approve_rate": 0.558,
           "held_owner_approvals": "10/29",
-          "roc_auc_p_approve": 0.658
+          "roc_auc_p_approve": 0.658,
+          "roc_auc_ci": [
+            0.496,
+            0.807
+          ],
+          "roc_auc_valid_resamples": 2000,
+          "constant_baselines": {
+            "always_approve": {
+              "call": "approve",
+              "agreement": 0.558,
+              "agreement_count": "29/52",
+              "cohen_kappa": 0
+            },
+            "always_not_now": {
+              "call": "not-now",
+              "agreement": 0.442,
+              "agreement_count": "23/52",
+              "cohen_kappa": 0
+            }
+          },
+          "judge_minus_always_approve_agreement": {
+            "baseline_call": "approve",
+            "diff": 0.058,
+            "ci95": [
+              -0.115,
+              0.231
+            ],
+            "excludes_zero": false
+          },
+          "judge_minus_always_not_now_agreement": {
+            "baseline_call": "not-now",
+            "diff": 0.173,
+            "ci95": [
+              -0.038,
+              0.365
+            ],
+            "excludes_zero": false
+          }
         },
         "explicit_calls_only": {
           "definition": "Only the owner's explicit acts: approve label, merged build, decline label. This repo's record has no explicit rejections, so every row here is an approval and the figure is how often the judge agrees with an approval (its approve rate on them). It cannot measure two-sided agreement, and kappa is undefined.",
@@ -132,7 +176,41 @@
           },
           "judge_approve_rate": 0.655,
           "held_owner_approvals": "10/29",
-          "roc_auc_p_approve": null
+          "roc_auc_p_approve": null,
+          "roc_auc_ci": null,
+          "roc_auc_valid_resamples": null,
+          "constant_baselines": {
+            "always_approve": {
+              "call": "approve",
+              "agreement": 1,
+              "agreement_count": "29/29",
+              "cohen_kappa": null
+            },
+            "always_not_now": {
+              "call": "not-now",
+              "agreement": 0,
+              "agreement_count": "0/29",
+              "cohen_kappa": null
+            }
+          },
+          "judge_minus_always_approve_agreement": {
+            "baseline_call": "approve",
+            "diff": -0.345,
+            "ci95": [
+              -0.517,
+              -0.172
+            ],
+            "excludes_zero": true
+          },
+          "judge_minus_always_not_now_agreement": {
+            "baseline_call": "not-now",
+            "diff": 0.655,
+            "ci95": [
+              0.483,
+              0.828
+            ],
+            "excludes_zero": true
+          }
         },
         "passed_over_only": {
           "definition": "Only proposals the owner passed over. The figure is how often the judge also said 'not now' to them.",
@@ -166,7 +244,41 @@
           },
           "judge_approve_rate": 0.435,
           "held_owner_approvals": null,
-          "roc_auc_p_approve": null
+          "roc_auc_p_approve": null,
+          "roc_auc_ci": null,
+          "roc_auc_valid_resamples": null,
+          "constant_baselines": {
+            "always_approve": {
+              "call": "approve",
+              "agreement": 0,
+              "agreement_count": "0/23",
+              "cohen_kappa": null
+            },
+            "always_not_now": {
+              "call": "not-now",
+              "agreement": 1,
+              "agreement_count": "23/23",
+              "cohen_kappa": null
+            }
+          },
+          "judge_minus_always_approve_agreement": {
+            "baseline_call": "approve",
+            "diff": 0.565,
+            "ci95": [
+              0.348,
+              0.783
+            ],
+            "excludes_zero": true
+          },
+          "judge_minus_always_not_now_agreement": {
+            "baseline_call": "not-now",
+            "diff": -0.435,
+            "ci95": [
+              -0.652,
+              -0.217
+            ],
+            "excludes_zero": true
+          }
         },
         "same_period": {
           "filed_on_or_after": "2026-07-20T14:21:41Z",
@@ -204,7 +316,44 @@
           },
           "judge_approve_rate": 0.448,
           "held_owner_approvals": "3/6",
-          "roc_auc_p_approve": 0.554
+          "roc_auc_p_approve": 0.554,
+          "roc_auc_ci": [
+            0.154,
+            0.926
+          ],
+          "roc_auc_valid_resamples": 1998,
+          "constant_baselines": {
+            "always_approve": {
+              "call": "approve",
+              "agreement": 0.207,
+              "agreement_count": "6/29",
+              "cohen_kappa": 0
+            },
+            "always_not_now": {
+              "call": "not-now",
+              "agreement": 0.793,
+              "agreement_count": "23/29",
+              "cohen_kappa": 0
+            }
+          },
+          "judge_minus_always_approve_agreement": {
+            "baseline_call": "approve",
+            "diff": 0.345,
+            "ci95": [
+              0.103,
+              0.586
+            ],
+            "excludes_zero": true
+          },
+          "judge_minus_always_not_now_agreement": {
+            "baseline_call": "not-now",
+            "diff": -0.241,
+            "ci95": [
+              -0.448,
+              0
+            ],
+            "excludes_zero": false
+          }
         }
       },
       "reliance_on_passed_over": {

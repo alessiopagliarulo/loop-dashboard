@@ -44,8 +44,11 @@ import {
   ROOT,
   VERDICTS_DIR,
   arg,
+  constantBaseline,
+  pairedAgreementDiffCi,
   readJsonl,
   rel,
+  rocAucCi,
   verdictsPath,
 } from "./_shared.mjs";
 
@@ -72,7 +75,16 @@ function score(labels, verdictById) {
 }
 
 function slice(rows, definition) {
-  return { definition, ...summarize(rows, { reps: REPS, seed: SEED }) };
+  const auc = rocAucCi(rows, REPS, SEED);
+  return {
+    definition,
+    ...summarize(rows, { reps: REPS, seed: SEED }),
+    roc_auc_ci: auc.ci95,
+    roc_auc_valid_resamples: auc.ci95 ? auc.valid_resamples : null,
+    constant_baselines: { always_approve: constantBaseline(rows, "approve"), always_not_now: constantBaseline(rows, "not-now") },
+    judge_minus_always_approve_agreement: pairedAgreementDiffCi(rows, "approve", REPS, SEED),
+    judge_minus_always_not_now_agreement: pairedAgreementDiffCi(rows, "not-now", REPS, SEED),
+  };
 }
 
 function byKind(rows) {
@@ -121,6 +133,13 @@ function githubRecordBlock(labels, verdictById) {
     unambiguous_labels: labels.filter((l) => l.unambiguous).length,
     ambiguous_labels: labels.filter((l) => !l.unambiguous).length,
     explicit_rejections_in_record: labels.filter((l) => l.label_kind === "declined").length,
+    passed_over: {
+      definition:
+        "label_kind 'passed-over' (lib/judge/golden.ts, scripts/judge/snapshot.mjs): the owner never approved, built (merged a build of) or declined the proposal. Silence, not an explicit rejection; scored as 'not now' in all_recorded_calls.",
+      n: labels.filter((l) => l.label_kind === "passed-over").length,
+      of: labels.length,
+      share: labels.length ? Math.round((labels.filter((l) => l.label_kind === "passed-over").length / labels.length) * 1000) / 1000 : null,
+    },
     unjudged,
     slices: {
       all_recorded_calls: all,
@@ -207,7 +226,13 @@ function main(argv) {
 
   const out = {
     generated_by: "scripts/judge/evaluate.mjs",
-    bootstrap: { reps: REPS, seed: SEED, interval: "95% percentile" },
+    bootstrap: {
+      reps: REPS,
+      seed: SEED,
+      interval: "95% percentile",
+      paired_difference:
+        "judge_minus_always_*_agreement: judge agreement minus a constant-call baseline's agreement, both scored on the same resample of proposals. The judge beats that baseline only if the 95% CI excludes zero (excludes_zero true and diff > 0).",
+    },
     what_is_measured:
       "How often the proposal judge's call (approve / not now) matches the owner's own call on the same Scout proposal, made before any code was written for it.",
     golden_set: {
@@ -260,7 +285,7 @@ function main(argv) {
   }
   const g = out.label_sets["github-record"].slices;
   const line = (name, s) =>
-    `${name.padEnd(20)} n=${String(s.n).padStart(2)}  agreement ${s.agreement_count.padStart(5)} = ${s.agreement}  kappa ${s.cohen_kappa ?? "undefined"}  majority baseline ${s.majority_baseline.agreement}`;
+    `${name.padEnd(20)} n=${String(s.n).padStart(2)}  agreement ${s.agreement_count.padStart(5)} = ${s.agreement}  kappa ${s.cohen_kappa ?? "undefined"}  majority baseline ${s.majority_baseline.agreement}  AUC ${s.roc_auc_p_approve ?? "-"} ${JSON.stringify(s.roc_auc_ci)}  vs always-approve ${s.judge_minus_always_approve_agreement.diff} ${JSON.stringify(s.judge_minus_always_approve_agreement.ci95)}`;
   console.log(line("all recorded calls", g.all_recorded_calls));
   console.log(line("explicit calls only", g.explicit_calls_only));
   console.log(line("passed over only", g.passed_over_only));
