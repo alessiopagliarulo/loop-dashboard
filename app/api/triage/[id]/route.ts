@@ -22,7 +22,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json(
       {
         error:
-          "That triage run is gone (runs are kept for an hour, and don't survive a dashboard restart). Start a new one.",
+          "That triage run is gone (runs are kept for an hour, and don't survive a redeploy). Start a new one.",
       },
       { status: 404 },
     );

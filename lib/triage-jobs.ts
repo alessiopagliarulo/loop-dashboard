@@ -17,19 +17,17 @@
  * The checkpoint itself is on disk: `buildTriageGraph` defaults to the SQLite
  * saver in lib/agent/checkpointer.ts, so a graph rebuilt in a new process
  * against the same file can resume the same `thread_id` (pinned by
- * tests/lib/agent/checkpointer.test.ts). This module still holds the live
- * session in a module-scoped `Map` for the life of the process, because the job
- * metadata below (project, status, proposals) is not persisted yet.
- * `startTriage()` returns a closure over the compiled graph and its
- * checkpointer; `resumeTriageJob` reaches back into exactly that closure.
- * Nothing about the interrupt is reimplemented - this module is a shelf, not a
- * state machine.
+ * tests/lib/agent/checkpointer.test.ts). The job records live in the same
+ * SQLite file (a `triage_jobs` table on the checkpointer's connection), so after
+ * a restart the job is still listed and `resumeTriageJob` re-attaches to its
+ * thread with `reattachTriage` (pinned by tests/lib/triage-jobs-restart.test.ts).
+ * Within one process the live session from `startTriage()` is reused, so the
+ * resume reaches back into exactly that closure. Nothing about the interrupt is
+ * reimplemented - this module is a shelf, not a state machine.
  *
- * shortcut: the job list is in memory, so after a restart the paused checkpoint
- * is still on disk but no job points at it and the UI says the run is gone.
- * Upgrade by persisting `TriageJob` (or rebuilding it from the checkpoint
- * state, which already holds repo, limit and proposals) when restarts during a
- * review start to matter.
+ * shortcut: a job that was `running` or `applying` when the process died stays
+ * in that status until the TTL sweeps it. Upgrade by marking such jobs as
+ * errored at startup if restarts mid-run start to matter.
  *
  * ## One process only
  *
@@ -42,7 +40,8 @@
 
 import { randomUUID } from "node:crypto";
 
-import { startTriage, type TriageSession } from "./agent";
+import { reattachTriage, startTriage, type TriageSession } from "./agent";
+import { defaultCheckpointer } from "./agent/checkpointer";
 import type { Decision, PlannedAction, Proposal, RepoConfig } from "./agent/types";
 import { AiError, aiBackend, aiModel } from "./map-ai";
 
@@ -91,27 +90,60 @@ export type TriageJob = {
 
 const TTL_MS = 60 * 60 * 1000; // 1 hour, matching the sibling job stores.
 
-const jobs = new Map<string, TriageJob>();
+type Db = ReturnType<typeof defaultCheckpointer>["db"];
+let ready: Db | undefined;
+
+/** The checkpointer's own connection, with the job table created on first use. */
+function db(): Db {
+  const d = defaultCheckpointer().db;
+  if (ready !== d) {
+    d.exec(
+      "CREATE TABLE IF NOT EXISTS triage_jobs (id TEXT PRIMARY KEY, project_key TEXT NOT NULL, created_at INTEGER NOT NULL, job TEXT NOT NULL)",
+    );
+    ready = d;
+  }
+  return d;
+}
+
+function save(job: TriageJob): void {
+  db()
+    .prepare(
+      "INSERT INTO triage_jobs (id, project_key, created_at, job) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET project_key = excluded.project_key, created_at = excluded.created_at, job = excluded.job",
+    )
+    .run(job.id, job.projectKey, job.createdAt, JSON.stringify(job));
+}
+
+function load(id: string): TriageJob | null {
+  const row = db().prepare("SELECT job FROM triage_jobs WHERE id = ?").get(id) as
+    | { job: string }
+    | undefined;
+  return row ? (JSON.parse(row.job) as TriageJob) : null;
+}
 
 /**
- * The paused graphs themselves. Deliberately separate from `jobs` and never
- * exported: a `TriageSession` closes over a compiled graph and its checkpointer, so
- * it is neither serializable nor safe to hand to a route.
+ * The paused graphs started in THIS process. Never persisted or exported: a
+ * `TriageSession` closes over a compiled graph and its checkpointer, so it is
+ * neither serializable nor safe to hand to a route. After a restart the job is
+ * re-attached from its checkpoint instead.
  */
 const sessions = new Map<string, TriageSession>();
 
 /** Drop expired jobs, and the paused graphs they were holding open. */
 function sweep(): void {
-  const cutoff = Date.now() - TTL_MS;
-  for (const [id, job] of jobs) {
-    if (job.createdAt >= cutoff) continue;
-    jobs.delete(id);
-    sessions.delete(id);
-  }
+  const expired = db()
+    .prepare("DELETE FROM triage_jobs WHERE created_at < ? RETURNING id")
+    .all(Date.now() - TTL_MS) as { id: string }[];
+  for (const { id } of expired) sessions.delete(id);
 }
 
+/**
+ * Stamp and persist. Every status change after creation goes through here. An
+ * UPDATE, never an insert, so a job swept while it was running stays gone. Call
+ * it AFTER the last field change: the row is a JSON snapshot, not a live view.
+ */
 function touch(job: TriageJob): void {
   job.updatedAt = Date.now();
+  db().prepare("UPDATE triage_jobs SET job = ? WHERE id = ?").run(JSON.stringify(job), job.id);
 }
 
 /* ------------------------------------------------------------------ */
@@ -154,7 +186,7 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
     actions: [],
     applied: false,
   };
-  jobs.set(id, job);
+  save(job);
 
   startTriage({
     repo: input.repo,
@@ -166,7 +198,7 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
   })
     .then((session) => {
       // The job may have been swept while the model was thinking.
-      if (!jobs.has(id)) return;
+      if (!load(id)) return;
       sessions.set(id, session);
       job.proposals = session.proposals;
       job.status = "awaiting-decisions";
@@ -174,9 +206,8 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
       touch(job);
     })
     .catch((err: unknown) => {
-      if (!jobs.has(id)) return;
+      if (!load(id)) return;
       job.status = "error";
-      touch(job);
       if (err instanceof AiError) {
         job.error = err.message;
         job.errorStatus = err.httpStatus;
@@ -188,6 +219,7 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
             : "The triage agent failed before it could halt for you. Try again.";
         job.errorStatus = 502;
       }
+      touch(job);
     });
 
   return job;
@@ -199,18 +231,16 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
 
 export function getTriageJob(id: string): TriageJob | null {
   sweep();
-  return jobs.get(id) ?? null;
+  return load(id);
 }
 
 /** Newest job for a project, so a returning panel can re-attach to it. */
 export function latestTriageJobForProject(projectKey: string): TriageJob | null {
   sweep();
-  let best: TriageJob | null = null;
-  for (const job of jobs.values()) {
-    if (job.projectKey !== projectKey) continue;
-    if (!best || job.createdAt > best.createdAt) best = job;
-  }
-  return best;
+  const row = db()
+    .prepare("SELECT job FROM triage_jobs WHERE project_key = ? ORDER BY created_at DESC LIMIT 1")
+    .get(projectKey) as { job: string } | undefined;
+  return row ? (JSON.parse(row.job) as TriageJob) : null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -243,10 +273,10 @@ export async function resumeTriageJob(
   apply = false,
 ): Promise<TriageJob> {
   sweep();
-  const job = jobs.get(id);
+  const job = load(id);
   if (!job) {
     throw new TriageJobError(
-      "That triage run is gone (runs are kept for an hour, and don't survive a dashboard restart). Start a new one.",
+      "That triage run is gone (runs are kept for an hour, and don't survive a redeploy). Start a new one.",
       404,
     );
   }
@@ -263,21 +293,32 @@ export async function resumeTriageJob(
     throw new TriageJobError(job.error ?? "That triage run failed.", 409);
   }
 
-  const session = sessions.get(id);
+  // Claim the job before any await: two POSTs that both passed the checks above
+  // race here, and only the one whose UPDATE flips the status gets to apply.
+  job.status = "applying";
+  job.applied = apply;
+  job.updatedAt = Date.now();
+  const claimed = db()
+    .prepare(
+      "UPDATE triage_jobs SET job = ? WHERE id = ? AND json_extract(job, '$.status') = 'awaiting-decisions'",
+    )
+    .run(JSON.stringify(job), id);
+  if (claimed.changes !== 1) {
+    throw new TriageJobError("Those decisions are already being applied.", 409);
+  }
+
+  const session = sessions.get(id) ?? (await reattachTriage(id));
   if (!session) {
-    // Belt and braces: `awaiting-decisions` without a session should be
-    // impossible, since they are set together. If it ever happens, refuse
-    // rather than starting the graph over behind the owner's back.
+    // The job says paused but its thread is not parked at the interrupt (e.g. a
+    // fresh task disk). Refuse rather than starting the graph over behind the
+    // owner's back.
     job.status = "error";
-    job.error = "The paused graph for this run is no longer in memory. Start a new one.";
+    job.applied = false;
+    job.error = "The paused graph for this run is no longer on disk. Start a new one.";
     job.errorStatus = 410;
     touch(job);
     throw new TriageJobError(job.error, 410);
   }
-
-  job.status = "applying";
-  job.applied = apply;
-  touch(job);
 
   try {
     const result = await session.resume(decisions, { apply });
@@ -356,7 +397,7 @@ export function normalizeDecisions(proposals: Proposal[], raw: unknown): Decisio
  * the app calls this, because losing a halted run loses the owner's place.
  */
 export function resetTriageJobs(): void {
-  jobs.clear();
+  db().exec("DELETE FROM triage_jobs");
   sessions.clear();
 }
 
@@ -365,7 +406,7 @@ export function resetTriageJobs(): void {
  * the store with injected fake deps (no GitHub, no LLM) instead of going through
  * `startTriageJob`, which always reaches for the real ones.
  */
-export function adoptTriageSession(job: TriageJob, session: TriageSession): void {
-  jobs.set(job.id, job);
-  sessions.set(job.id, session);
+export function adoptTriageSession(job: TriageJob, session: TriageSession | undefined): void {
+  save(job);
+  if (session) sessions.set(job.id, session);
 }
