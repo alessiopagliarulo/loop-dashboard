@@ -1,0 +1,32 @@
+# Daily check that the live demo answers. A red run here (GitHub emails the
+# repo owner on a failed scheduled run) is the alarm; nothing else watches the
+# public URL between deploys.
+
+name: Live health
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Curl the live pages
+        env:
+          BASE: https://d1ougmzejkasx3.cloudfront.net
+        run: |
+          fail=0
+          for path in / /ideas /api/health; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 10 --max-time 30 "$BASE$path" || echo 000)
+            echo "$path -> $code"
+            [ "$code" = 200 ] || { echo "::error::$BASE$path returned $code"; fail=1; }
+          done
+          body=$(curl -sS --max-time 30 "$BASE/api/health" || true)
+          echo "/api/health body: $body"
+          echo "$body" | grep -q '"ok":true' || { echo "::error::/api/health did not report ok"; fail=1; }
+          exit $fail
