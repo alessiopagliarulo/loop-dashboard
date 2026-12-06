@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/alessiopagliarulo/loop-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/alessiopagliarulo/loop-dashboard/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A control plane for a human-gated loop of Claude coding agents that propose, build, review, and demonstrate changes to real GitHub repositories. The agents only propose; nothing is built until a person approves the idea, and nothing is merged until a person merges it. Built July to September 2026 (first commit 2026-07-15).
+A control plane for a human-gated loop of Claude coding agents that propose, build, review, and demonstrate changes to real GitHub repositories. Two steps are human-gated: by default the Builder starts only on an idea a person has labelled `approved`, and no agent merges; a person merges. Built July to September 2026 (first commit 2026-07-15), with evaluation follow-ups in December 2026.
 
 **[Live demo → d1ougmzejkasx3.cloudfront.net](https://d1ougmzejkasx3.cloudfront.net)** · no login required · running on ECS Fargate behind CloudFront
 
@@ -14,7 +14,7 @@ A control plane for a human-gated loop of Claude coding agents that propose, bui
 
 Coding agents are cheap enough now that one can file a well-argued proposal every hour, around the clock. The bottleneck stops being *generating* work and becomes *triaging* it: a queue of plausible-looking issues, each of which takes a human ten minutes to evaluate, arriving faster than any human can read them. This project is the answer to that — a decision layer that turns a stream of agent output into a small number of high-quality decisions.
 
-Nine agents (eight of them Claude-powered; the metrics one is a plain script) run as GitHub Actions workflows in the target repository, and every one of them acts only behind a human decision. Those agent workflows are currently switched off on the target repos. The dashboard is where a person approves, rejects, or sends work back, and where the evidence for each decision is assembled before they look at it. It is a personal tool first: it runs against the author's own repos, on the author's own AWS account, for about **$11.50 a month**.
+Nine agents (eight of them Claude-powered; the metrics one is a plain script) run as GitHub Actions workflows in the target repository. Scout (hourly), Retro (weekly) and Metrics (daily) run on schedules with no human in front of them, but they only file issues, comments and reports; the Auditor and Demo post evidence on loop PRs. The Builder writes code only for an `approved` idea, unless the owner turns on its opt-in `autonomousBuildEnabled` setting (off by default, see `config/loop-template/workflows/claude-builder.yml`). The dashboard is where a person approves, rejects, or sends work back, and where the evidence for each decision is assembled before they look at it. It is a personal tool first: it runs against the author's own repos, on the author's own AWS account, for about **$11.50 a month**.
 
 ## Five results
 
@@ -66,7 +66,7 @@ flowchart LR
     class Human,Merge human
 ```
 
-The human sits in exactly two places, and nothing crosses either without them: **nothing gets built until a person approves the idea**, and **nothing gets merged until a person merges it**.
+The human sits in exactly two places: **nothing gets built until a person approves the idea** (unless the owner opts in to autonomous builds), and **nothing gets merged until a person merges it**.
 
 **Working on a loop repo by hand? Push the branch right away — a draft pull request is best.** Before the Scout proposes, the Redraft agent rewrites, or the Builder builds, the loop reads every open PR (drafts included), every branch pushed in the last 14 days, recent merges, and every idea already filed, so it does not draft or build what already exists. It only sees what is on GitHub: work that exists only on your laptop is invisible to it. An idea that existing work already covers is flagged **Already covered** on its card, with a link to what covers it. How it works: [`config/loop-template/files/DASHBOARD-CONTRACT.md`](config/loop-template/files/DASHBOARD-CONTRACT.md) §8.
 
@@ -119,7 +119,7 @@ The ML pipeline, the LangGraph triage CLI, and the container build are in [`docs
 ## Worth reading, if you are sampling rather than reading
 
 - **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — the long version of everything above, audited against the live AWS account rather than against the repo, with a section listing what is unfinished, what is wired but unused, and where the documentation had drifted from the code. Start here for depth.
-- **[`docs/design-decisions.md`](docs/design-decisions.md)** - sixteen architecture decisions with the rejected alternative and the accepted cost for each. The fastest way to tell whether the choices here were reasoned or accidental.
+- **[`docs/design-decisions.md`](docs/design-decisions.md)** - the architecture decisions, each with the rejected alternative and the accepted cost for each. The fastest way to tell whether the choices here were reasoned or accidental.
 - **[`docs/ml-dedup.md`](docs/ml-dedup.md)** — the evaluation harness: stratified sampling with retained inclusion probabilities, why it refuses to run on an incomplete label file, why ties are never split in the PR curve, and why a synthetic-label smoke test scoring *well* would indicate a bug rather than a result.
 - **[`docs/ml-artifacts-s3.md`](docs/ml-artifacts-s3.md)** — content-addressed artifact storage, and why the S3 loader falls back to a local copy while the Bedrock encoder deliberately refuses to fall back to MiniLM. One is a transport detail; the other would silently mislabel which model produced a number.
 - **[`docs/audits/`](docs/audits/)** — two full defect registers from adversarial multi-agent audits of this system, including the one that found the loop's approval rate had been mis-reported as 0% for a month when the real figure was 35%.
