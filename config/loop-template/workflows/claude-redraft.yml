@@ -224,6 +224,8 @@ jobs:
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 40
             --allowedTools "Bash,BashOutput,KillShell,Read,Glob,Grep,Task,TodoWrite"
+          # The jq filter in this prompt keeps OWNER/MEMBER/COLLABORATOR comments, a broader bar than the admin/maintain gate,
+          # because gh reports only author_association per comment, not repo permission.
           prompt: &redraft_prompt |
             You are the REDRAFTER for ${{ github.repository }}. You take a proposal the owner
             sent back and rewrite it into a stronger one that honors his feedback. You never

@@ -432,6 +432,8 @@ jobs:
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 80
             --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite"
+          # The jq filter in this prompt keeps OWNER/MEMBER/COLLABORATOR comments, a broader bar than the admin/maintain gate,
+          # because gh reports only author_association per comment, not repo permission.
           prompt: &builder_prompt |
             You are the BUILDER for ${{ github.repository }}. You open exactly ONE pull request
             this run, then stop.

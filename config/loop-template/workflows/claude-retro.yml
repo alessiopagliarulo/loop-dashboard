@@ -142,6 +142,8 @@ jobs:
             --model ${{ steps.model.outputs.model || 'opus' }}
             --max-turns 50
             --allowedTools "Bash,BashOutput,KillShell,Read,Write,Edit,Glob,Grep,Task,TodoWrite"
+          # The jq filter in this prompt keeps OWNER/MEMBER/COLLABORATOR comments, a broader bar than the admin/maintain gate,
+          # because gh reports only author_association per comment, not repo permission.
           prompt: &retro_prompt |
             You are the RETRO for ${{ github.repository }}'s autonomous improvement loop.
             You improve the loop itself. You do not touch product code.
