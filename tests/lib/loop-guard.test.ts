@@ -169,10 +169,10 @@ describe("claude-mention.yml", () => {
 
   it("passes the agent only comments by admins, maintainers, the sender and itself, never an empty list", () => {
     const actors = (admins: string) => authorizeOutputs("claude-mention.yml", "owner", "admin", admins).out.actors;
-    expect(actors("alice\nbob\n")).toBe("alice,bob,owner,claude[bot],github-actions[bot]");
-    expect(actors("FAIL")).toBe("owner,claude[bot],github-actions[bot]");
-    expect(actors("")).toBe("owner,claude[bot],github-actions[bot]");
-    expect(actors("alice\nevil,*")).toBe("owner,claude[bot],github-actions[bot]");
+    expect(actors("alice\nbob\n")).toBe("alice,bob,owner,claude[bot]");
+    expect(actors("FAIL")).toBe("owner,claude[bot]");
+    expect(actors("")).toBe("owner,claude[bot]");
+    expect(actors("alice\nevil,*")).toBe("owner,claude[bot]");
     expect(authorizeOutputs("claude-mention.yml", "dev", "write").out.actors).toBeUndefined();
     const agents = w.jobs.claude.steps!.filter((s) => s.uses?.startsWith("anthropics/claude-code-action"));
     expect(agents.length).toBe(2);

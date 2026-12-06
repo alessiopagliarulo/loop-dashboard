@@ -84,14 +84,14 @@ jobs:
               echo "ok=true" >> "$GITHUB_OUTPUT"
               # Whose comments the agent may read (claude-code-action's include_comments_by_actor):
               # repo admins and maintainers, the sender, and the agent's own earlier replies
-              # (claude[bot], or github-actions[bot] when the action posts with GITHUB_TOKEN).
+              # (claude[bot]; the action posts via its OIDC app token). github-actions[bot] is NOT trusted: other agents post as it after reading outsider text.
               # If the list cannot be read, it narrows to the sender. Never empty: an empty
               # value means "include everyone".
               actors=$(gh api --paginate "repos/$REPO/collaborators?per_page=100" \
                 --jq '.[] | select(.permissions.admin or .permissions.maintain) | .login' 2>/dev/null \
                 | paste -sd, - || true)
               case "$actors" in *[!A-Za-z0-9,-]*) actors="" ;; esac
-              echo "actors=${actors:+$actors,}$SENDER,claude[bot],github-actions[bot]" >> "$GITHUB_OUTPUT"
+              echo "actors=${actors:+$actors,}$SENDER,claude[bot]" >> "$GITHUB_OUTPUT"
               ;;
             *)
               echo "::notice::Ignoring the '@claude' mention from '$SENDER' (permission: ${perm:-none, or not readable}). Only repository admins and maintainers can steer this agent; write and triage collaborators cannot."
