@@ -157,4 +157,66 @@ describe("triage job store across a restart", () => {
     ).rejects.toMatchObject({ httpStatus: 410 });
     expect(fake.calls).toEqual({ backlog: 0, assess: 0, apply: 0 });
   });
+
+  it("keeps a failed run's error message across a reload", async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "triage-jobs-"));
+    process.env.LOOP_CHECKPOINT_DB = path.join(dir, "checkpoints.db");
+    const broken = fakeDeps();
+    broken.deps.listBacklog = async () => {
+      throw new Error("GitHub said no");
+    };
+    const p1 = await boot(broken.deps);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { id } = p1.jobs.startTriageJob({ projectKey: "widgets", repo: REPO, limit: 10 });
+    await vi.waitFor(() => expect(p1.jobs.getTriageJob(id)?.status).toBe("error"));
+    quiet.mockRestore();
+
+    const p2 = await boot(fakeDeps().deps);
+    expect(p2.jobs.getTriageJob(id)).toMatchObject({
+      status: "error",
+      error: "GitHub said no",
+      errorStatus: 502,
+    });
+  });
+
+  it("lets exactly one of two concurrent applies through after a reload", async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "triage-jobs-"));
+    process.env.LOOP_CHECKPOINT_DB = path.join(dir, "checkpoints.db");
+    const p1 = await boot(fakeDeps().deps);
+    const id = "triage-double-apply";
+    const session = await p1.agent.startTriage({ repo: REPO, limit: 10, threadId: id });
+    const now = Date.now();
+    p1.jobs.adoptTriageSession(
+      {
+        id,
+        projectKey: "widgets",
+        repo: REPO,
+        limit: 10,
+        status: "awaiting-decisions",
+        backend: "fake",
+        model: "fake",
+        createdAt: now,
+        updatedAt: now,
+        haltedAt: now,
+        proposals: session.proposals,
+        decisions: [],
+        actions: [],
+        applied: false,
+      },
+      session,
+    );
+
+    const second = fakeDeps();
+    const p2 = await boot(second.deps);
+    const decisions = [{ number: 1, action: "approve" as const }];
+    const results = await Promise.allSettled([
+      p2.jobs.resumeTriageJob(id, decisions, true),
+      p2.jobs.resumeTriageJob(id, decisions, true),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ httpStatus: 409 });
+    expect(second.calls.apply).toBe(1);
+  });
 });

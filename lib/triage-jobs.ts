@@ -136,10 +136,14 @@ function sweep(): void {
   for (const { id } of expired) sessions.delete(id);
 }
 
-/** Stamp and persist. Every status change goes through here. */
+/**
+ * Stamp and persist. Every status change after creation goes through here. An
+ * UPDATE, never an insert, so a job swept while it was running stays gone. Call
+ * it AFTER the last field change: the row is a JSON snapshot, not a live view.
+ */
 function touch(job: TriageJob): void {
   job.updatedAt = Date.now();
-  save(job);
+  db().prepare("UPDATE triage_jobs SET job = ? WHERE id = ?").run(JSON.stringify(job), job.id);
 }
 
 /* ------------------------------------------------------------------ */
@@ -204,7 +208,6 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
     .catch((err: unknown) => {
       if (!load(id)) return;
       job.status = "error";
-      touch(job);
       if (err instanceof AiError) {
         job.error = err.message;
         job.errorStatus = err.httpStatus;
@@ -216,6 +219,7 @@ export function startTriageJob(input: StartTriageJobInput): TriageJob {
             : "The triage agent failed before it could halt for you. Try again.";
         job.errorStatus = 502;
       }
+      touch(job);
     });
 
   return job;
@@ -289,21 +293,32 @@ export async function resumeTriageJob(
     throw new TriageJobError(job.error ?? "That triage run failed.", 409);
   }
 
+  // Claim the job before any await: two POSTs that both passed the checks above
+  // race here, and only the one whose UPDATE flips the status gets to apply.
+  job.status = "applying";
+  job.applied = apply;
+  job.updatedAt = Date.now();
+  const claimed = db()
+    .prepare(
+      "UPDATE triage_jobs SET job = ? WHERE id = ? AND json_extract(job, '$.status') = 'awaiting-decisions'",
+    )
+    .run(JSON.stringify(job), id);
+  if (claimed.changes !== 1) {
+    throw new TriageJobError("Those decisions are already being applied.", 409);
+  }
+
   const session = sessions.get(id) ?? (await reattachTriage(id));
   if (!session) {
     // The job says paused but its thread is not parked at the interrupt (e.g. a
     // fresh task disk). Refuse rather than starting the graph over behind the
     // owner's back.
     job.status = "error";
+    job.applied = false;
     job.error = "The paused graph for this run is no longer on disk. Start a new one.";
     job.errorStatus = 410;
     touch(job);
     throw new TriageJobError(job.error, 410);
   }
-
-  job.status = "applying";
-  job.applied = apply;
-  touch(job);
 
   try {
     const result = await session.resume(decisions, { apply });
